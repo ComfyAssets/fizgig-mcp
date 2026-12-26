@@ -1,0 +1,440 @@
+{
+  "format": 1,
+  "evaluation": "eval-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "written_by": {
+    "tool": "example",
+    "version": "1",
+    "at": "2026-12-24T12:00:00Z"
+  },
+  "can_measure": [
+    {
+      "check": "loss",
+      "available": true,
+      "signals": [
+        "excluded_by_trainer",
+        "loss_high_all_through",
+        "loss_high_early",
+        "loss_high_lately"
+      ]
+    },
+    {
+      "check": "caption_changes",
+      "available": true,
+      "signals": [
+        "caption_changed_in_run"
+      ]
+    },
+    {
+      "check": "captions",
+      "available": true,
+      "signals": [
+        "caption_missing",
+        "caption_empty",
+        "caption_not_utf8",
+        "caption_unusable"
+      ]
+    },
+    {
+      "check": "names",
+      "available": true,
+      "signals": [
+        "shared_name"
+      ]
+    },
+    {
+      "check": "trigger",
+      "available": true,
+      "signals": [
+        "trigger_missing"
+      ]
+    },
+    {
+      "check": "trigger_tokens",
+      "available": true,
+      "signals": [
+        "trigger_splits_badly"
+      ]
+    },
+    {
+      "check": "caption_review",
+      "available": true,
+      "signals": [
+        "caption_contradicts_picture"
+      ]
+    },
+    {
+      "check": "duplicates",
+      "available": true,
+      "signals": [
+        "identical_picture",
+        "near_duplicate"
+      ]
+    },
+    {
+      "check": "look",
+      "available": true,
+      "signals": [
+        "look_outlier"
+      ]
+    },
+    {
+      "check": "masks",
+      "available": true,
+      "signals": [
+        "no_mask"
+      ]
+    },
+    {
+      "check": "likeness",
+      "available": true,
+      "signals": []
+    }
+  ],
+  "measured": [
+    {
+      "check": "loss",
+      "state": "measured",
+      "why": null,
+      "unknown_items": {
+        "d1": [
+          3
+        ]
+      }
+    },
+    {
+      "check": "caption_changes",
+      "state": "measured",
+      "why": null,
+      "unknown_items": {}
+    },
+    {
+      "check": "captions",
+      "state": "measured",
+      "why": null,
+      "unknown_items": {}
+    },
+    {
+      "check": "names",
+      "state": "measured",
+      "why": null,
+      "unknown_items": {}
+    },
+    {
+      "check": "trigger",
+      "state": "measured",
+      "why": null,
+      "unknown_items": {}
+    },
+    {
+      "check": "trigger_tokens",
+      "state": "unknown",
+      "why": "Not looked at for this evaluation.",
+      "unknown_items": {}
+    },
+    {
+      "check": "caption_review",
+      "state": "measured",
+      "why": null,
+      "unknown_items": {}
+    },
+    {
+      "check": "duplicates",
+      "state": "unknown",
+      "why": "No finished scan of this folder.",
+      "unknown_items": {}
+    },
+    {
+      "check": "look",
+      "state": "unknown",
+      "why": "No finished scan of this folder.",
+      "unknown_items": {}
+    },
+    {
+      "check": "masks",
+      "state": "measured",
+      "why": null,
+      "unknown_items": {}
+    },
+    {
+      "check": "likeness",
+      "state": "measured",
+      "why": null,
+      "unknown_items": {}
+    }
+  ],
+  "datasets": [
+    {
+      "dataset": "d1",
+      "use": "training",
+      "hashed_at": "2026-12-24T12:00:00Z",
+      "caption_extension": ".txt",
+      "trained_on": "unknown",
+      "trained_on_why": "The trainer does not record which contents it read. The hashes are of the files at hashed_at.",
+      "curate": null,
+      "items": [
+        {
+          "item": 1,
+          "curate_item": null,
+          "changed_since_run_started": false,
+          "files": [
+            {
+              "role": "media",
+              "sha256": "2dabd364013897cccceb7b1526cffb689610f8202cff6b4a8c387525982ad437",
+              "derived_from": null
+            },
+            {
+              "role": "caption",
+              "sha256": "094f5fb6425d26c856a42d4fbf5250989284dd49a3b53b2c33683082760d71e5",
+              "derived_from": null
+            },
+            {
+              "role": "mask",
+              "sha256": "22d78be08e2f92c4d6e6f78021e3460576edf841239a32a018a720fed504ef5e",
+              "derived_from": null
+            }
+          ]
+        },
+        {
+          "item": 2,
+          "curate_item": null,
+          "changed_since_run_started": false,
+          "files": [
+            {
+              "role": "media",
+              "sha256": "44f53bd737577450478c9be340f9bc77938f17c3df08ccdaf99144425dce9412",
+              "derived_from": null
+            },
+            {
+              "role": "caption",
+              "sha256": "9a1dfde66fe0c259e907e68e47b2ef72187a1a13da60356cf86dcd5442c31889",
+              "derived_from": null
+            },
+            {
+              "role": "mask",
+              "sha256": "464513982f86657328e7f1ff8316325016b400b89b2010c85a1f65ee54f4f6b1",
+              "derived_from": null
+            }
+          ]
+        },
+        {
+          "item": 3,
+          "curate_item": null,
+          "changed_since_run_started": false,
+          "files": [
+            {
+              "role": "media",
+              "sha256": "847afbbaf422d2eb96c14579268ca37fe2ae83744eddc31ead995f0dd3d00974",
+              "derived_from": null
+            },
+            {
+              "role": "caption",
+              "sha256": "7155a4508fd6580f8b62415fbb1873b67e423ff17da7fb67190553aaf8af1d32",
+              "derived_from": null
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "datasets_complete": true,
+  "run": {
+    "id": "run-000000000000000000000000",
+    "trainer": {
+      "name": "Fizgig",
+      "version": "v10",
+      "commit": "cccccccccccccccccccccccccccccccccccccccc",
+      "changed_locally": false
+    },
+    "family": "made_up",
+    "state": "finished",
+    "started_at": "2026-12-23T08:00:00Z",
+    "seed": 42,
+    "epochs_done": 20,
+    "epochs_planned": 20,
+    "steps_done": 2440,
+    "steps_planned": 2440,
+    "settings": {
+      "network": "lora",
+      "rank": 16,
+      "alpha": 16,
+      "learning_rate": 0.0002,
+      "optimizer": "adamw8bit",
+      "masked_training": true,
+      "ema": null
+    }
+  },
+  "checkpoints": [
+    {
+      "checkpoint": "c1",
+      "name": "epoch 20",
+      "sha256": "22a55b1996a3af7f785bfb0bed968c1a686e279ec046d0d22a7ef2c7b2029270",
+      "epoch": 20,
+      "step": 2440
+    }
+  ],
+  "findings": [
+    {
+      "id": "find-dd68f05287045e0a05c99d7c",
+      "about": {
+        "scope": "items",
+        "dataset": "d1",
+        "items": [
+          2
+        ],
+        "compared_with": []
+      },
+      "signal": "caption_contradicts_picture",
+      "meaning": "A person confirmed that this caption says something the picture does not show.",
+      "strength": {},
+      "evidence": {
+        "count": 1,
+        "unit": "confirmed verdicts"
+      },
+      "against": [
+        "Nothing measured here speaks against it."
+      ],
+      "counterexamples": 0,
+      "proposal": "change_caption"
+    },
+    {
+      "id": "find-e3c4e096f2edad392290bc05",
+      "about": {
+        "scope": "items",
+        "dataset": "d1",
+        "items": [
+          1
+        ],
+        "compared_with": []
+      },
+      "signal": "loss_high_all_through",
+      "meaning": "This picture stayed hard to learn for several epochs. That alone is no reason to remove it.",
+      "strength": {
+        "verdict": "stuck",
+        "recent": 0.2,
+        "mean": 0.1,
+        "compared_with": "the other pictures at the same noise level; 0 is average"
+      },
+      "evidence": {
+        "count": 8,
+        "unit": "training samples"
+      },
+      "against": [
+        "A high loss also marks rare but good pictures, such as an unusual pose or view."
+      ],
+      "counterexamples": null,
+      "proposal": "look_at"
+    },
+    {
+      "id": "find-e2f0604dff511b0c6c325a1a",
+      "about": {
+        "scope": "items",
+        "dataset": "d1",
+        "items": [
+          3
+        ],
+        "compared_with": []
+      },
+      "signal": "no_mask",
+      "meaning": "Other pictures are trained with a mask and this one is not, so its background is learned too.",
+      "strength": {
+        "without_mask": 1,
+        "pictures": 3
+      },
+      "evidence": {
+        "count": 1,
+        "unit": "file listings"
+      },
+      "against": [
+        "Without a mask the whole picture trains, which can be fine when the background varies."
+      ],
+      "counterexamples": 0,
+      "proposal": "add_mask"
+    }
+  ],
+  "scores": [
+    {
+      "checkpoint": "c1",
+      "measure": "triggered_likeness",
+      "higher_is_better": true,
+      "unit": "points, 100 times the cosine similarity",
+      "value": 61.0,
+      "why": null,
+      "pictures": 2,
+      "without_score": 0,
+      "spread": {
+        "median": 61.0,
+        "standard_deviation": 1.4142,
+        "min": 60.0,
+        "max": 62.0
+      },
+      "chosen_by_person": false,
+      "scorer": {
+        "name": "AdaFace",
+        "version": null
+      },
+      "prompt_set": null,
+      "render": {
+        "previews": true,
+        "speed_addon": true,
+        "settings": {
+          "turbo_strength": 0.6,
+          "steps": 8,
+          "cfg": 2.0
+        }
+      },
+      "samples": [
+        {
+          "sha256": null,
+          "prompt": "p1",
+          "seed": 11,
+          "value": 60.0
+        },
+        {
+          "sha256": null,
+          "prompt": "p1",
+          "seed": 12,
+          "value": 62.0
+        }
+      ]
+    },
+    {
+      "checkpoint": "c1",
+      "measure": "triggered_likeness",
+      "higher_is_better": true,
+      "unit": "points, 100 times the cosine similarity",
+      "value": null,
+      "why": "A picture has no score, is damaged, or the comparison did not finish.",
+      "pictures": 2,
+      "without_score": 1,
+      "spread": null,
+      "chosen_by_person": false,
+      "scorer": {
+        "name": "AdaFace",
+        "version": null
+      },
+      "prompt_set": null,
+      "render": {
+        "previews": null,
+        "speed_addon": null,
+        "settings": {
+          "width": 1024,
+          "height": 1024
+        }
+      },
+      "samples": [
+        {
+          "sha256": "3c766ed80623b0cdecc8389ada4ddf44891303c8d7307ecf820f1d8af836fb50",
+          "prompt": "p1",
+          "seed": 11,
+          "value": 70.0
+        },
+        {
+          "sha256": "f6b1503ee3da7a1084866099d4782ae50c666d6f498ab70efb0f076055a9d567",
+          "prompt": "p1",
+          "seed": 12,
+          "value": null
+        }
+      ]
+    }
+  ]
+}

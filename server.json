@@ -1,0 +1,44 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ComfyAssets/fizgig-mcp",
+  "title": "Fizgig",
+  "description": "Inspect LoRA training in a local Fizgig, compare checkpoints and test block settings",
+  "version": "0.27.0",
+  "repository": {
+    "url": "https://github.com/ComfyAssets/fizgig-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "fizgig-mcp",
+      "version": "0.27.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "FIZGIG_CONFIG",
+          "description": "Absolute path of a settings file. Without it the per-user file is read.",
+          "format": "filepath"
+        },
+        {
+          "name": "FIZGIG_URL",
+          "description": "Address of the running Fizgig. Loopback only.",
+          "default": "http://127.0.0.1:8081"
+        },
+        {
+          "name": "FIZGIG_PASSWORD",
+          "description": "Fizgig's web password, if one is set.",
+          "isSecret": true
+        },
+        {
+          "name": "FIZGIG_ENABLE",
+          "description": "Operations the client may run, separated by commas. Empty means inspect and plan only."
+        }
+      ]
+    }
+  ]
+}

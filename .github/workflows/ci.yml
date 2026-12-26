@@ -1,0 +1,72 @@
+# Checks only: no secrets, no publishing. The commands also run locally; see docs/releasing.md.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, "epic/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.14.0"
+
+jobs:
+  linux:
+    name: Linux, Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"] # the oldest and the newest supported version
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - name: Offline suite
+        run: uv run --locked python scripts/run_tests.py
+      - name: Build, audit, install and rebuild outside the checkout
+        run: uv run --locked python scripts/check_package.py
+
+  # GitHub's free plan counts a macOS minute ten times and a Windows minute twice, so these run
+  # only before a merge to main, or by hand.
+  desktop:
+    name: ${{ matrix.os }}
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.base_ref == 'main')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Offline suite
+        run: uv run --locked python scripts/run_tests.py
+      - name: Build, audit, install and rebuild outside the checkout
+        run: uv run --locked python scripts/check_package.py

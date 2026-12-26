@@ -1,0 +1,62 @@
+[project]
+name = "fizgig-mcp"
+version = "0.27.0"
+description = "Local MCP server for a running Fizgig: inspect LoRA training, compare checkpoints and test block settings"
+readme = "docs/package-readme.md"
+requires-python = ">=3.11"
+authors = [{ name = "ComfyAssets" }]
+keywords = ["mcp", "fizgig", "lora", "comfyui"]
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "LICENSES/*.txt"]
+classifiers = [
+    # PyPI refuses an upload with this classifier. Remove it at the first public release.
+    "Private :: Do Not Upload",
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "mcp>=1.12,<2",
+    "httpx>=0.27,<1",
+    "pillow>=11",
+    "filelock>=3.16",
+    "pydantic>=2.11,<3",
+    "python-dotenv>=1.2.4",
+]
+
+[project.urls]
+Repository = "https://github.com/ComfyAssets/fizgig-mcp"
+Issues = "https://github.com/ComfyAssets/fizgig-mcp/issues"
+
+[project.scripts]
+fizgig-mcp = "fizgig_mcp.cli:main"
+fizgig-dashboard = "fizgig_mcp.dashboard:main"
+fizgig-caption-review = "fizgig_mcp.caption_review_web:main"
+fizgig-feedback = "fizgig_mcp.feedback:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = ["pytest>=8","ruff>=0.11","hatchling>=1.27"]
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fizgig_mcp"]
+
+# An allowlist: tests, the README and the tool reference stay in the repository.
+# scripts/audit_package.py checks the result.
+[tool.hatch.build.targets.sdist]
+include = ["/src/fizgig_mcp", "/docs/package-readme.md", "/docs/install.md", "/docs/clients.md", "/.env.example"]

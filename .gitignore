@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+*.sqlite*
+dist/
+.env.*
+!.env.example
+results/
+.coverage

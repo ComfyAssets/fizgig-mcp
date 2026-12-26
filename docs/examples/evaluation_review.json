@@ -1,0 +1,73 @@
+{
+  "evaluation": "eval-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "not_measured": [
+    "trigger_tokens",
+    "duplicates",
+    "look"
+  ],
+  "steps": [
+    {
+      "step": "opened",
+      "rows": [
+        {
+          "finding": "find-dd68f05287045e0a05c99d7c",
+          "signal": "caption_contradicts_picture",
+          "items": [
+            12
+          ],
+          "state": "stale",
+          "proposal": "change_caption",
+          "decision": null
+        },
+        {
+          "finding": "find-e3c4e096f2edad392290bc05",
+          "signal": "loss_high_all_through",
+          "items": [
+            11
+          ],
+          "state": "current",
+          "proposal": "look_at",
+          "decision": null
+        },
+        {
+          "finding": "find-e2f0604dff511b0c6c325a1a",
+          "signal": "no_mask",
+          "items": [
+            13
+          ],
+          "state": "current",
+          "proposal": "add_mask",
+          "decision": null
+        }
+      ]
+    },
+    {
+      "step": "three accepted",
+      "next_freeze": [
+        {
+          "finding": "find-e2f0604dff511b0c6c325a1a",
+          "items": [
+            13
+          ],
+          "proposal": "add_mask"
+        }
+      ]
+    },
+    {
+      "step": "mask declined",
+      "next_freeze": []
+    },
+    {
+      "step": "undone",
+      "next_freeze": [
+        {
+          "finding": "find-e2f0604dff511b0c6c325a1a",
+          "items": [
+            13
+          ],
+          "proposal": "add_mask"
+        }
+      ]
+    }
+  ]
+}

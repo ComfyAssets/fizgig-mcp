@@ -1,0 +1,315 @@
+{
+  "format": 1,
+  "evaluation": "eval-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "written_by": {
+    "tool": "example",
+    "version": "1",
+    "at": "2026-12-24T12:00:00Z"
+  },
+  "can_measure": [
+    {
+      "check": "loss",
+      "available": null,
+      "signals": [
+        "excluded_by_trainer",
+        "loss_high_all_through",
+        "loss_high_early",
+        "loss_high_lately"
+      ]
+    },
+    {
+      "check": "caption_changes",
+      "available": null,
+      "signals": [
+        "caption_changed_in_run"
+      ]
+    },
+    {
+      "check": "captions",
+      "available": true,
+      "signals": [
+        "caption_missing",
+        "caption_empty",
+        "caption_not_utf8",
+        "caption_unusable"
+      ]
+    },
+    {
+      "check": "names",
+      "available": true,
+      "signals": [
+        "shared_name"
+      ]
+    },
+    {
+      "check": "trigger",
+      "available": null,
+      "signals": [
+        "trigger_missing"
+      ]
+    },
+    {
+      "check": "trigger_tokens",
+      "available": null,
+      "signals": [
+        "trigger_splits_badly"
+      ]
+    },
+    {
+      "check": "caption_review",
+      "available": null,
+      "signals": [
+        "caption_contradicts_picture"
+      ]
+    },
+    {
+      "check": "duplicates",
+      "available": null,
+      "signals": [
+        "identical_picture",
+        "near_duplicate"
+      ]
+    },
+    {
+      "check": "look",
+      "available": null,
+      "signals": [
+        "look_outlier"
+      ]
+    },
+    {
+      "check": "masks",
+      "available": null,
+      "signals": [
+        "no_mask"
+      ]
+    },
+    {
+      "check": "likeness",
+      "available": null,
+      "signals": []
+    }
+  ],
+  "measured": [
+    {
+      "check": "loss",
+      "state": "unknown",
+      "why": "This example does not read it from an AI Toolkit run.",
+      "unknown_items": {}
+    },
+    {
+      "check": "caption_changes",
+      "state": "unknown",
+      "why": "This example does not read it from an AI Toolkit run.",
+      "unknown_items": {}
+    },
+    {
+      "check": "captions",
+      "state": "measured",
+      "why": null,
+      "unknown_items": {}
+    },
+    {
+      "check": "names",
+      "state": "measured",
+      "why": null,
+      "unknown_items": {}
+    },
+    {
+      "check": "trigger",
+      "state": "unknown",
+      "why": "This example does not read it from an AI Toolkit run.",
+      "unknown_items": {}
+    },
+    {
+      "check": "trigger_tokens",
+      "state": "unknown",
+      "why": "This example does not read it from an AI Toolkit run.",
+      "unknown_items": {}
+    },
+    {
+      "check": "caption_review",
+      "state": "unknown",
+      "why": "This example does not read it from an AI Toolkit run.",
+      "unknown_items": {}
+    },
+    {
+      "check": "duplicates",
+      "state": "unknown",
+      "why": "This example does not read it from an AI Toolkit run.",
+      "unknown_items": {}
+    },
+    {
+      "check": "look",
+      "state": "unknown",
+      "why": "This example does not read it from an AI Toolkit run.",
+      "unknown_items": {}
+    },
+    {
+      "check": "masks",
+      "state": "unknown",
+      "why": "This example does not read it from an AI Toolkit run.",
+      "unknown_items": {}
+    },
+    {
+      "check": "likeness",
+      "state": "unknown",
+      "why": "This example does not read it from an AI Toolkit run.",
+      "unknown_items": {}
+    }
+  ],
+  "datasets": [
+    {
+      "dataset": "d1",
+      "use": "training",
+      "hashed_at": "2026-12-24T12:00:00Z",
+      "caption_extension": ".txt",
+      "trained_on": "unknown",
+      "trained_on_why": "The trainer does not record which contents it read. The hashes are of the files at hashed_at.",
+      "curate": null,
+      "items": [
+        {
+          "item": 1,
+          "curate_item": null,
+          "changed_since_run_started": null,
+          "files": [
+            {
+              "role": "media",
+              "sha256": "c513b6c9cb485b827b90cf79a55da4936682f3b0347bc81708c2fb44426ce19c",
+              "derived_from": null
+            },
+            {
+              "role": "caption",
+              "sha256": "851c4fcf12da4cd0217f0cea8aab8da683e194df881b3a530517c924bd5c4ca1",
+              "derived_from": null
+            }
+          ]
+        },
+        {
+          "item": 2,
+          "curate_item": null,
+          "changed_since_run_started": null,
+          "files": [
+            {
+              "role": "media",
+              "sha256": "df08e3c69d29b2ac14a35bd494c583c1d70b22fb76acb85e89e667880ddee22e",
+              "derived_from": null
+            }
+          ]
+        },
+        {
+          "item": 3,
+          "curate_item": null,
+          "changed_since_run_started": null,
+          "files": [
+            {
+              "role": "media",
+              "sha256": "df716fd5fa27f63d4f862eaa0fb52f955ad21d021c4eab0ec6cbd2374d69bc7a",
+              "derived_from": null
+            },
+            {
+              "role": "caption",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "derived_from": null
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "datasets_complete": true,
+  "run": {
+    "id": "run-1",
+    "trainer": {
+      "name": "AI Toolkit",
+      "version": null,
+      "commit": null,
+      "changed_locally": null
+    },
+    "family": "made_up",
+    "state": null,
+    "started_at": null,
+    "seed": null,
+    "epochs_done": null,
+    "epochs_planned": null,
+    "steps_done": 1000,
+    "steps_planned": 1000,
+    "settings": {
+      "network": "lora",
+      "rank": 16,
+      "alpha": 16,
+      "learning_rate": 0.0001,
+      "optimizer": "adamw8bit",
+      "batch": 1
+    }
+  },
+  "checkpoints": [
+    {
+      "checkpoint": "c1",
+      "name": "step 500",
+      "sha256": "7be3c0f356384149dd52a16f3a68047e03d548168f4a728e24764ce464ca2730",
+      "epoch": null,
+      "step": 500
+    },
+    {
+      "checkpoint": "c2",
+      "name": "step 1000",
+      "sha256": "61815ab57cb26fbbba079ef9a44e8abb2f0ff98f4050d4428d69fd855c2c0c66",
+      "epoch": null,
+      "step": 1000
+    }
+  ],
+  "findings": [
+    {
+      "id": "find-73fa5680012c05471085f189",
+      "about": {
+        "scope": "items",
+        "dataset": "d1",
+        "items": [
+          2
+        ],
+        "compared_with": []
+      },
+      "signal": "caption_missing",
+      "meaning": "This picture has no caption file. Fizgig leaves such pictures out of a normal training.",
+      "strength": {
+        "caption": "missing"
+      },
+      "evidence": {
+        "count": 1,
+        "unit": "files"
+      },
+      "against": [
+        "A run can also take its captions from files with another extension."
+      ],
+      "counterexamples": null,
+      "proposal": "change_caption"
+    },
+    {
+      "id": "find-5d2c98181e022e6b88d3de42",
+      "about": {
+        "scope": "items",
+        "dataset": "d1",
+        "items": [
+          3
+        ],
+        "compared_with": []
+      },
+      "signal": "caption_empty",
+      "meaning": "The caption file is empty, so the picture trains without any words.",
+      "strength": {
+        "caption": "empty"
+      },
+      "evidence": {
+        "count": 1,
+        "unit": "files"
+      },
+      "against": [
+        "Nothing measured here speaks against it."
+      ],
+      "counterexamples": null,
+      "proposal": "change_caption"
+    }
+  ],
+  "scores": []
+}

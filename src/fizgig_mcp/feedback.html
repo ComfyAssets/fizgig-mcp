@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Fizgig · Feedback</title>
+<link rel="stylesheet" href="review.css">
+<link rel="stylesheet" href="app.css">
+<header><strong>FIZGIG &nbsp;/&nbsp; FEEDBACK</strong><span id="status" role="status">Opening review…</span></header>
+<div class="banner" id="conflict" hidden><span>Refresh the saved answers before continuing.</span><button id="reload" type="button">Reload</button></div>
+<main id="main" hidden>
+  <section class="intro">
+    <div><h1 id="title"></h1><p id="description"></p></div>
+    <div class="progress"><span id="count"></span><progress id="progress" aria-labelledby="count"></progress></div>
+  </section>
+  <div id="content"></div>
+</main>
+<dialog id="zoom" aria-label="Enlarged artifact"><img alt=""><p>Click or press Esc to close.</p></dialog>
+<footer>Responses stay in the private review folder. Submitting feedback never starts a job.</footer>
+<script src="review.js"></script>
+<script src="app.js"></script>
+</html>

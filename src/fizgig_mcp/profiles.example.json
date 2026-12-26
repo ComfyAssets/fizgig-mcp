@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "profiles": {
+    "moss-full": {
+      "description": "MOSS Image base without Turbo: er_sde/simple, 25 steps, CFG 2.5, skip-layer guidance on block 22",
+      "seconds_per_render": 40,
+      "slots": {
+        "lora": ["4", "lora_name"],
+        "strength": ["4", "strength_model"],
+        "positive": ["6", "text"],
+        "negative": ["7", "text"],
+        "seed": ["9", "seed"],
+        "width": ["8", "width"],
+        "height": ["8", "height"]
+      },
+      "graph": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "Moss/moss_image_base_bf16.safetensors",
+            "weight_dtype": "default"
+          }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "Moss/qwen3.5_9b_int8_convrot.safetensors",
+            "type": "moss_image",
+            "device": "default"
+          }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "flux2-vae_small.safetensors"
+          }
+        },
+        "4": {
+          "class_type": "LoraLoaderModelOnly",
+          "inputs": {
+            "model": ["1", 0],
+            "lora_name": "",
+            "strength_model": 1.0
+          }
+        },
+        "5": {
+          "class_type": "SkipLayerGuidanceDiTSimple",
+          "inputs": {
+            "model": ["4", 0],
+            "double_layers": "",
+            "single_layers": "22",
+            "start_percent": 0.0,
+            "end_percent": 0.5
+          }
+        },
+        "6": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "clip": ["2", 0],
+            "text": ""
+          }
+        },
+        "7": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "clip": ["2", 0],
+            "text": "worst quality, bad anatomy, watermark, jpeg artifact"
+          }
+        },
+        "8": {
+          "class_type": "EmptyFlux2LatentImage",
+          "inputs": {
+            "width": 1024,
+            "height": 1024,
+            "batch_size": 1
+          }
+        },
+        "9": {
+          "class_type": "KSampler",
+          "inputs": {
+            "model": ["5", 0],
+            "positive": ["6", 0],
+            "negative": ["7", 0],
+            "latent_image": ["8", 0],
+            "seed": 1,
+            "steps": 25,
+            "cfg": 2.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple",
+            "denoise": 1.0
+          }
+        },
+        "10": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": ["9", 0],
+            "vae": ["3", 0]
+          }
+        },
+        "11": {
+          "class_type": "SaveImage",
+          "inputs": {
+            "images": ["10", 0],
+            "filename_prefix": "fizmcp"
+          }
+        }
+      }
+    },
+    "krea2-muse": {
+      "description": "Krea 2 Muse: er_sde/beta, 10 steps, CFG 1.5, shift 3, sharp VAE, anti-waxy negative prompt",
+      "seconds_per_render": 20,
+      "slots": {
+        "lora": ["4", "lora_name"],
+        "strength": ["4", "strength_model"],
+        "positive": ["6", "text"],
+        "negative": ["7", "text"],
+        "seed": ["9", "seed"],
+        "width": ["8", "width"],
+        "height": ["8", "height"]
+      },
+      "graph": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "Krea2/Muse-BSY-Krea2-V4.5-Pro-C98-int8convrot.safetensors",
+            "weight_dtype": "default"
+          }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "Qwen/qwen3-vl-4b-heretic.safetensors",
+            "type": "krea2",
+            "device": "default"
+          }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "Krea2/sharp_vae_fp32.safetensors"
+          }
+        },
+        "4": {
+          "class_type": "LoraLoaderModelOnly",
+          "inputs": {
+            "model": ["1", 0],
+            "lora_name": "",
+            "strength_model": 1.0
+          }
+        },
+        "5": {
+          "class_type": "ModelSamplingAuraFlow",
+          "inputs": {
+            "model": ["4", 0],
+            "shift": 3.0
+          }
+        },
+        "6": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "clip": ["2", 0],
+            "text": ""
+          }
+        },
+        "7": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "clip": ["2", 0],
+            "text": "airbrushed, plastic skin, waxy skin, cartoon, 3d render, cgi, blurry, out of focus, deformed hands, extra fingers, bad anatomy, watermark, text, logo"
+          }
+        },
+        "8": {
+          "class_type": "EmptySD3LatentImage",
+          "inputs": {
+            "width": 1536,
+            "height": 1024,
+            "batch_size": 1
+          }
+        },
+        "9": {
+          "class_type": "KSampler",
+          "inputs": {
+            "model": ["5", 0],
+            "positive": ["6", 0],
+            "negative": ["7", 0],
+            "latent_image": ["8", 0],
+            "seed": 1,
+            "steps": 10,
+            "cfg": 1.5,
+            "sampler_name": "er_sde",
+            "scheduler": "beta",
+            "denoise": 1.0
+          }
+        },
+        "10": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": ["9", 0],
+            "vae": ["3", 0]
+          }
+        },
+        "11": {
+          "class_type": "SaveImage",
+          "inputs": {
+            "images": ["10", 0],
+            "filename_prefix": "fizmcp"
+          }
+        }
+      }
+    }
+  }
+}

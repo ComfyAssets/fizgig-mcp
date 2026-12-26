@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "title": "Choose a validation scene",
+  "description": "Compare the two proposals. Your feedback will guide the next test plan.",
+  "questions": [
+    {
+      "id": "scene",
+      "prompt": "Which scene would make identity bleed easier to spot?",
+      "artifacts": [
+        {"label": "A · Portrait", "text": "One person in a denim jacket, facing the camera in soft window light."},
+        {"label": "B · Street scene", "text": "One person in a denim jacket crossing a busy street in afternoon light."}
+      ],
+      "options": ["A · Portrait", "B · Street scene", "Neither"]
+    },
+    {
+      "id": "checks",
+      "kind": "multiple",
+      "prompt": "What should we inspect in the results?",
+      "options": ["Facial likeness", "Clothing carryover", "Prompt adherence", "Background details"]
+    },
+    {
+      "id": "notes",
+      "kind": "text",
+      "prompt": "What would make the test more useful?",
+      "detail": "Include any controls you would like to keep fixed."
+    }
+  ]
+}

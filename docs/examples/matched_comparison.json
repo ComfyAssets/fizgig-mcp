@@ -1,0 +1,315 @@
+{
+  "meaning": "This is an observed difference on the same prompts and seeds, and only one training setting is recorded as different. One run per side can still differ by chance.",
+  "next_test": "Ask the owner to look at the matched pictures, then repeat both runs with another training seed and use compare_runs again.",
+  "verdict": "one_recorded_difference",
+  "training_differences": [
+    "rank"
+  ],
+  "test_differences": [],
+  "unknown": [],
+  "training": {
+    "matched": [
+      "network",
+      "learning_rate",
+      "epoch",
+      "seed"
+    ],
+    "different": [
+      {
+        "field": "rank",
+        "current": 8,
+        "reference": 16
+      }
+    ],
+    "unknown": []
+  },
+  "render": {
+    "matched": [
+      "width",
+      "height",
+      "strength",
+      "workflow"
+    ],
+    "different": [],
+    "unknown": []
+  },
+  "evaluation": {
+    "matched": [
+      "face_model",
+      "match",
+      "borderline"
+    ],
+    "different": [],
+    "unknown": []
+  },
+  "dataset": {
+    "status": "same",
+    "current": {
+      "pictures": 2,
+      "fingerprint": "made-up",
+      "identical_copies": 0,
+      "unverified": null,
+      "unverified_reasons": []
+    },
+    "reference": {
+      "pictures": 2,
+      "fingerprint": "made-up",
+      "identical_copies": 0,
+      "unverified": null,
+      "unverified_reasons": []
+    },
+    "shared_pictures": 2,
+    "captions_changed": 0,
+    "masks_changed": 0
+  },
+  "samples": {
+    "current": {
+      "planned": 7,
+      "finished": 7,
+      "damaged": 0
+    },
+    "reference": {
+      "planned": 6,
+      "finished": 6,
+      "damaged": 1
+    },
+    "matched": 5,
+    "matched_prompts": 3,
+    "matched_seeds": 2,
+    "unmatched": 2
+  },
+  "unmatched": [
+    {
+      "side": "current",
+      "prompt": "P1",
+      "label": null,
+      "seed": 13,
+      "reason": "seed not in the other test"
+    },
+    {
+      "side": "both",
+      "prompt": "P2",
+      "label": null,
+      "seed": 12,
+      "reason": "damaged in reference"
+    }
+  ],
+  "scores_comparable": true,
+  "metrics": [
+    {
+      "metric": "likeness_together",
+      "subject": "Person1",
+      "higher_is_better": true,
+      "pairs": 2,
+      "missing": {
+        "current": 0,
+        "reference": 0
+      },
+      "current": {
+        "mean": 0.6,
+        "median": 0.6,
+        "standard_deviation": 0.0283,
+        "min": 0.58,
+        "max": 0.62
+      },
+      "reference": {
+        "mean": 0.7,
+        "median": 0.7,
+        "standard_deviation": 0.0141,
+        "min": 0.69,
+        "max": 0.71
+      },
+      "difference": {
+        "mean": -0.1,
+        "median": -0.1,
+        "standard_deviation": 0.0141,
+        "min": -0.11,
+        "max": -0.09
+      },
+      "better": {
+        "current": 0,
+        "reference": 2,
+        "tied": 0
+      },
+      "favours": "reference"
+    },
+    {
+      "metric": "likeness_together",
+      "subject": "Person2",
+      "higher_is_better": true,
+      "pairs": 2,
+      "missing": {
+        "current": 0,
+        "reference": 0
+      },
+      "current": {
+        "mean": 0.59,
+        "median": 0.59,
+        "standard_deviation": 0.0141,
+        "min": 0.58,
+        "max": 0.6
+      },
+      "reference": {
+        "mean": 0.63,
+        "median": 0.63,
+        "standard_deviation": 0.0424,
+        "min": 0.6,
+        "max": 0.66
+      },
+      "difference": {
+        "mean": -0.04,
+        "median": -0.04,
+        "standard_deviation": 0.0566,
+        "min": -0.08,
+        "max": 0.0
+      },
+      "better": {
+        "current": 0,
+        "reference": 1,
+        "tied": 1
+      },
+      "favours": "unclear"
+    },
+    {
+      "metric": "likeness_alone",
+      "subject": "Person1",
+      "higher_is_better": true,
+      "pairs": 1,
+      "missing": {
+        "current": 0,
+        "reference": 0
+      },
+      "current": {
+        "mean": 0.64,
+        "median": 0.64,
+        "standard_deviation": null,
+        "min": 0.64,
+        "max": 0.64
+      },
+      "reference": {
+        "mean": 0.7,
+        "median": 0.7,
+        "standard_deviation": null,
+        "min": 0.7,
+        "max": 0.7
+      },
+      "difference": {
+        "mean": -0.06,
+        "median": -0.06,
+        "standard_deviation": null,
+        "min": -0.06,
+        "max": -0.06
+      },
+      "better": {
+        "current": 0,
+        "reference": 1,
+        "tied": 0
+      },
+      "favours": "too_few_pairs"
+    },
+    {
+      "metric": "bleed",
+      "subject": "Person1",
+      "higher_is_better": false,
+      "pairs": 2,
+      "missing": {
+        "current": 0,
+        "reference": 0
+      },
+      "current": {
+        "mean": 0.065,
+        "median": 0.065,
+        "standard_deviation": 0.0212,
+        "min": 0.05,
+        "max": 0.08
+      },
+      "reference": {
+        "mean": 0.235,
+        "median": 0.235,
+        "standard_deviation": 0.0354,
+        "min": 0.21,
+        "max": 0.26
+      },
+      "difference": {
+        "mean": -0.17,
+        "median": -0.17,
+        "standard_deviation": 0.0141,
+        "min": -0.18,
+        "max": -0.16
+      },
+      "better": {
+        "current": 2,
+        "reference": 0,
+        "tied": 0
+      },
+      "favours": "current"
+    },
+    {
+      "metric": "bleed",
+      "subject": "Person2",
+      "higher_is_better": false,
+      "pairs": 2,
+      "missing": {
+        "current": 0,
+        "reference": 0
+      },
+      "current": {
+        "mean": 0.05,
+        "median": 0.05,
+        "standard_deviation": 0.0141,
+        "min": 0.04,
+        "max": 0.06
+      },
+      "reference": {
+        "mean": 0.105,
+        "median": 0.105,
+        "standard_deviation": 0.0212,
+        "min": 0.09,
+        "max": 0.12
+      },
+      "difference": {
+        "mean": -0.055,
+        "median": -0.055,
+        "standard_deviation": 0.0071,
+        "min": -0.06,
+        "max": -0.05
+      },
+      "better": {
+        "current": 2,
+        "reference": 0,
+        "tied": 0
+      },
+      "favours": "current"
+    }
+  ],
+  "flags": {},
+  "trade_offs": {
+    "present": true,
+    "current_better": [
+      {
+        "metric": "bleed",
+        "subject": "Person1"
+      },
+      {
+        "metric": "bleed",
+        "subject": "Person2"
+      }
+    ],
+    "reference_better": [
+      {
+        "metric": "likeness_together",
+        "subject": "Person1"
+      }
+    ],
+    "unsettled": [
+      {
+        "metric": "likeness_together",
+        "subject": "Person2"
+      },
+      {
+        "metric": "likeness_alone",
+        "subject": "Person1"
+      }
+    ]
+  }
+}

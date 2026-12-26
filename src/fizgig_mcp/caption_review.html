@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Fizgig · Caption review</title>
+<link rel="stylesheet" href="review.css">
+<link rel="stylesheet" href="app.css">
+<header><strong>FIZGIG &nbsp;/&nbsp; CAPTION REVIEW</strong><span id="status" role="status">Loading…</span></header>
+<div id="conflict" class="banner" hidden><span>Refresh the saved review before continuing.</span><button id="reload" type="button">Reload</button></div>
+<div class="toolbar">
+<button type="button" id="toggleAudit" aria-controls="audit" aria-expanded="false">Show policy &amp; audit</button>
+<span id="coverage" role="status"></span>
+<button type="button" id="unfinished" disabled>Next unfinished</button>
+</div>
+<div class="layout">
+<aside id="audit">
+<section id="policy" class="card" aria-label="Caption policy"><h2>Caption policy</h2>
+<p><b>Bind</b>: the trigger learns it, so captions leave it out. <b>Describe</b>: captions name it. <b>Auto</b>: name it where the reviewed images differ, leave it out where they agree.</p>
+<div id="policy-rows"></div>
+</section>
+<section id="summary" aria-label="Audit summary"></section>
+<section class="card keys" aria-label="Keyboard shortcuts"><h2>Keyboard</h2>
+<dl><dt>j / k</dt><dd>next / previous image</dd><dt>1 / 2 / 3</dt><dd>confirm AI clothing / hair / other</dd><dt>e / h / o</dt><dd>change clothing / hair / other</dd><dt>Esc</dt><dd>close the form or image</dd><dt>z</dt><dd>enlarge image</dd><dt>r</dt><dd>reload</dd></dl>
+</section>
+</aside>
+<div>
+<main id="items"></main>
+<section id="stale" aria-label="Stale observations"></section>
+</div>
+</div>
+<dialog id="zoom" aria-label="Enlarged image"><img alt=""><p>Click or press Esc to close.</p></dialog>
+<footer>Verdicts are saved only in the private review folder on the host. The dataset is never changed.</footer>
+<script src="review.js"></script>
+<script src="app.js"></script>

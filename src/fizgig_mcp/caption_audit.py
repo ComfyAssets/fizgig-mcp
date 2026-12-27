@@ -340,6 +340,7 @@ def audit_captions(
     image_hashes=None,
     limit=LIMIT_OBSERVATIONS,
     policy=None,
+    entries=None,
 ):
     """Audit one folder. detail adds opaque per-image rows; include_text is for synthetic tests.
 
@@ -358,7 +359,8 @@ def audit_captions(
             return dict(status="unavailable", **base)
         if pre["extension"] not in ("unknown", ".txt"):
             return dict(status="other_source", **base)
-        entries = eligible(folder)
+        if entries is None:
+            entries = eligible(folder)
         if entries is None:
             return dict(status="unavailable", **base)
         obs = observation_list(observations or [], limit)

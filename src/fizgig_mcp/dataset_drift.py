@@ -25,7 +25,7 @@ LIMITS = (
 
 def in_folder(row):
     """A loss log key of the folder's own pictures, not of a sub-folder or another subject."""
-    return not {":", "/"} & set(str(row.get("key") or ":"))
+    return not {":", "/", "\\"} & set(str(row.get("key") or ":"))
 
 
 def changed_files(snap, after, until, captions):
@@ -49,7 +49,7 @@ def changed_files(snap, after, until, captions):
     return dict(counts, images=list(dict.fromkeys(images)), not_only_caption=files)
 
 
-def dataset_drift(folder, record, rows=None):
+def dataset_drift(folder, record, rows=None, *, snap=None):
     """The folder against one run, with every changed picture; shown_drift() fits it for a reply.
 
     rows: the run's per-picture loss rows, None unless the log is known to be this run's."""
@@ -61,15 +61,17 @@ def dataset_drift(folder, record, rows=None):
         why = "the run does not record when it started" if record else "no run"
         return dict(result, reason=f"Cannot be dated: {why}.", limits=LIMITS)
     captions = known["extension"] not in ("unknown", "other")
+    ext = known["extension"] if captions else ".txt"
     try:
-        snap = snapshot(folder, known["extension"] if captions else ".txt")
+        if snap is None or snap.ext != ext:
+            snap = snapshot(folder, ext)
         moved = os.stat(folder).st_mtime > started + SLACK
     except (Problem, OSError) as e:
         why = str(e) if isinstance(e, Problem) else "The folder cannot be read."
         return dict(result, reason=why, limits=LIMITS)
     ended = number(record.get("ended_at")) or float("inf")
     during = changed_files(snap, started + SLACK, ended, captions)
-    after = changed_files(snap, ended, float("inf"), captions)
+    after = changed_files(snap, max(ended, started + SLACK), float("inf"), captions)
     names = {os.path.splitext(p.name)[0]: p.id for p in snap.pictures}
     own = [r for r in rows or [] if in_folder(r)]
     replaced = [

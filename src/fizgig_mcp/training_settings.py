@@ -7,7 +7,6 @@ open page's copy, so the user reloads Fizgig, checks the form and presses Start.
 """
 
 import json
-import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,6 +16,7 @@ from pydantic import Field
 
 from . import settings_effects, settings_form
 from .client import Problem, Uncertain, digest
+from .datasets import same_path
 from .history import RunHandle
 from .jobs import check
 from .recipe import Recipes
@@ -74,7 +74,7 @@ class Draft:
 
 
 def same_folder(a, b):
-    return os.path.normpath(str(a or "")) == os.path.normpath(str(b or ""))
+    return same_path(a, b)
 
 
 def detail_crops_on(folder):

@@ -184,10 +184,28 @@ class ComfyRender:
         found, broken = load_profiles()
         version, infos = None, None
         try:
-            infos = self.comfy.node_info(
-                sorted({c for p in found.values() for c in p.classes})
-            )
-            version = self.comfy.version()
+            classes = sorted({c for p in found.values() for c in p.classes})
+            if classes:
+                infos = self.comfy.node_info(classes)
+                version = self.comfy.version()
+            else:
+                try:
+                    stats = self.comfy.parse(
+                        self.comfy.get("/system_stats", "version"), "version"
+                    )
+                    infos = {}
+                    system = stats.get("system")
+                    value = (
+                        system.get("comfyui_version")
+                        if isinstance(system, dict)
+                        else None
+                    )
+                    if isinstance(value, str) and re.fullmatch(r"[\w.+-]{1,40}", value):
+                        version = value
+                except Uncertain:
+                    raise
+                except Problem:
+                    infos = {}
         except Uncertain:
             pass
         rows = []
@@ -274,7 +292,12 @@ class ComfyRender:
         names = {o.replace("\\", "/"): o for o in listed if isinstance(o, str)}
         public, private = [], []
         for i, ref in enumerate(refs, 1):
-            path, relative = self.comfy_copy(ref, roots) or lora_file(ref, roots)
+            copied = self.comfy_copy(ref, roots)
+            if copied is not None:
+                path, relative, digest_hex = copied
+            else:
+                path, relative = lora_file(ref, roots)
+                digest_hex = None
             check(
                 relative in names,
                 f"ComfyUI does not list LoRA {i}. FIZGIG_COMFY_LORAS must be ComfyUI's "
@@ -287,7 +310,7 @@ class ComfyRender:
                     lora=f"L{i}",
                     name=path.name,
                     epoch=int(epoch[1]) if epoch else None,
-                    sha256=sha(path),
+                    sha256=digest_hex or sha(path),
                 )
             )
             private.append(dict(name=names[relative], path=str(path), stamp=before))
@@ -295,7 +318,7 @@ class ComfyRender:
         return public, private
 
     def comfy_copy(self, ref, roots):
-        """(path, relative name) of the copy of a checkpoint handle, None for a name."""
+        """(path, relative name, sha256) of the copy of a checkpoint handle, None for a name."""
         if not re.fullmatch(r"ckpt-[a-f0-9]{24,32}", ref):
             return None
         source = sha(self.resolve(ref))
@@ -310,7 +333,7 @@ class ComfyRender:
             path == Path(copy["root"]) / relative and sha(path) == source,
             "A copied LoRA no longer matches its checkpoint. Copy it again.",
         )
-        return path, relative
+        return path, relative, source
 
     def prepare_full_quality(self, args):
         found, broken = load_profiles()

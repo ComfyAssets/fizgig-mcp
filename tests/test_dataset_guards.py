@@ -81,6 +81,47 @@ def test_corrupted_backup_copy_refuses_the_write(ds, monkeypatch):
     assert not writes(f)
 
 
+def test_a_dataset_changed_during_the_mask_backup_is_refused(ds, monkeypatch):
+    f, w = ds
+    plan = w.plan_masks("current", kind="person", overwrite=True)
+    copy = dataset_writes.shutil.copy2
+
+    def slow_copy(src, dst):
+        copy(src, dst)
+        (f.folder / "added.png").write_bytes(b"a new picture")
+
+    monkeypatch.setattr(dataset_writes.shutil, "copy2", slow_copy)
+    r = finish(w, plan["plan_id"])
+    assert r["state"] == "failed" and "changed since the preview" in r["detail"]
+    assert not writes(f)
+
+
+def test_a_fizgig_restart_during_the_mask_backup_is_refused(ds, monkeypatch):
+    f, w = ds
+    plan = w.plan_masks("current", kind="person", overwrite=True)
+    copy, read = dataset_writes.shutil.copy2, w.client.read
+    state = dict(restarted=False, login=False)
+
+    def slow_copy(src, dst):
+        copy(src, dst)
+        state["restarted"] = True
+
+    def restarted_read(path, *args, **kwargs):
+        if state["restarted"] and path == "/":
+            state["login"] = True
+            return 200, b'<meta name="fizgig-token" content="after-restart">'
+        if state["restarted"] and not state["login"]:
+            return 401, b"{}"
+        w.client.http.headers["X-Fizgig-Token"] = "fake-token"  # all the fake knows
+        return read(path, *args, **kwargs)
+
+    monkeypatch.setattr(dataset_writes.shutil, "copy2", slow_copy)
+    monkeypatch.setattr(w.client, "read", restarted_read)
+    r = finish(w, plan["plan_id"])
+    assert state["login"] and r["state"] == "failed"
+    assert "Fizgig restarted" in r["detail"] and not writes(f)
+
+
 # -- MEDIUM 5: a run queued on the dataset
 
 

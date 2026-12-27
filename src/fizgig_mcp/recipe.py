@@ -337,7 +337,8 @@ def trigger_warnings(values, meta):
         return []
     if modes(values)["isolation"] or subjects(values) > 1:
         return []  # several words, or Isolation's fused ones
-    if theirs == trigger_word(values.get(OWN_TRIGGER) or values[TRIGGER]):
+    expected = trigger_word(values.get(OWN_TRIGGER)) or trigger_word(values[TRIGGER])
+    if theirs == expected:
         return []
     return [
         "The trigger word in the file differs from the recorded form's. The training "

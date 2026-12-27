@@ -352,11 +352,33 @@ def check_graph(profile, infos):
 
 
 def cyclic(graph):
-    return any(
-        is_link(v) and v and isinstance(v[0], str) and key in feeding(graph, v[0])
-        for key, node in graph.items()
-        for v in node["inputs"].values()
-    )
+    """Detect any directed cycle in O(V + E) with iterative three-color DFS."""
+
+    def feeders(key):
+        return (
+            v[0]
+            for v in graph[key]["inputs"].values()
+            if is_link(v) and v and isinstance(v[0], str) and v[0] in graph
+        )
+
+    state = {}  # 1 = visiting, 2 = done
+    for start in graph:
+        if state.get(start):
+            continue
+        stack = [(start, feeders(start))]
+        state[start] = 1
+        while stack:
+            key, left = stack[-1]
+            nxt = next(left, None)
+            if nxt is None:
+                state[key] = 2
+                stack.pop()
+            elif state.get(nxt) == 1:
+                return True
+            elif not state.get(nxt):
+                state[nxt] = 1
+                stack.append((nxt, feeders(nxt)))
+    return False
 
 
 def offered(profile, infos, slot):

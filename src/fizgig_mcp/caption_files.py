@@ -108,6 +108,15 @@ VOCABULARY = {
         "wavy hair",
     },
 }
+VOCAB_PATTERNS = {
+    attr: re.compile(
+        r"(?<![\w-])(?:"
+        + "|".join(re.escape(term) for term in sorted(terms, key=len, reverse=True))
+        + r")(?:e?s)?(?![\w-])",
+        re.I,
+    )
+    for attr, terms in VOCABULARY.items()
+}
 
 
 def read_bounded(path):
@@ -226,10 +235,26 @@ def mentioned(text, phrase):
 
 
 def mentions(text, attribute):
-    return any(
-        re.search(r"(?<![\w-])" + re.escape(term) + r"(?:e?s)?(?![\w-])", text, re.I)
-        for term in VOCABULARY.get(attribute, ())
+    pattern = VOCAB_PATTERNS.get(attribute)
+    return bool(pattern and pattern.search(text))
+
+
+def trigger_pattern(trigger):
+    return re.compile(r"(?<!\w)" + re.escape(trigger) + r"(?!\w)", re.I)
+
+
+def trigger_missing_state(text, trigger, pattern, multi_caption):
+    """(missing_or_inside, inside_another_word) for one caption text."""
+    units = (
+        [text]
+        if multi_caption is False
+        else [x.strip() for x in text.splitlines() if x.strip()]
     )
+    lacking = [u for u in units if not pattern.search(u)]
+    if not lacking:
+        return False, False
+    folded = trigger.casefold()
+    return True, any(folded in u.casefold() for u in lacking)
 
 
 def position(unit, match):
@@ -401,12 +426,18 @@ def collect(entries, hashed, known=None):
     items, texts, captioned = [], [], Counter()
     known = known or {}
     for image in entries:
-        opened, raw = read_bounded(image.with_suffix(".txt"))
+        cap = image.with_suffix(".txt")
+        opened, raw = read_bounded(cap)
         found = image_sha(image, hashed, known.get(image.name))
         if found is None:
             inventory["unreadable_images"] += 1
         if opened != "missing":
-            captioned[image.stem] += 1
+            try:
+                st = os.lstat(cap)
+                cap_key = (st.st_dev, st.st_ino)
+            except OSError:
+                cap_key = image.stem
+            captioned[cap_key] += 1
         status, text = decode(opened, raw)
         if status != "ok":
             inventory[status] += 1

@@ -81,7 +81,7 @@ class Profile(BaseModel):
     gain: dict[Literal["trigger", "class"], FiniteFloat | None] | None = None
 
 
-def sidecar(report, path, family):
+def sidecar(report, path, family, *, digest_hex=None):
     p = report.with_suffix(".json")
     if not p.exists():
         return None
@@ -89,7 +89,8 @@ def sidecar(report, path, family):
         raise Problem("Unsafe or oversized profile sidecar.")
     try:
         d = json.loads(p.read_bytes())
-        if d["version"] != 2 or d["architecture"] != family or d["hash"] != sha(path):
+        expected = sha(path) if digest_hex is None else digest_hex
+        if d["version"] != 2 or d["architecture"] != family or d["hash"] != expected:
             raise Problem("Profile does not match this checkpoint or schema.")
         result = Profile.model_validate(d, strict=True).model_dump()
         if len(json.dumps(result, allow_nan=False)) > 48000:
@@ -428,7 +429,7 @@ class Catalog:
             raise Problem("Fizgig render settings changed. Preview again.")
         return prefs
 
-    def lora_facts(self, checkpoint):
+    def lora_facts(self, checkpoint, *, prefs=None, digest_hex=None):
         """(public facts, the file's raw metadata) of one LoRA."""
         p = self.resolve(checkpoint)
         family = self.api("studio/lorafamily", path=str(p))["key"]
@@ -461,7 +462,10 @@ class Catalog:
         if profile:
             try:
                 result["existing_profile"] = sidecar(
-                    report_path(self.api, p, family), p, family
+                    report_path(self.api, p, family, prefs=prefs),
+                    p,
+                    family,
+                    digest_hex=digest_hex,
                 )
             except Problem as e:
                 result["warning"] = str(e)

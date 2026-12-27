@@ -79,9 +79,11 @@ class Panes:
                     },
                     case=case,
                 )
-        self.damaged = store.damaged(set().union(*names.values(), set()))
-        if self.damaged:
-            gaps |= {p for p, found in names.items() if store.damaged(found)}
+        all_names = set().union(*names.values(), set())
+        bad = {n for n in all_names if not store.intact(store.root / (n + ".png"), n)}
+        self.damaged = len(bad)
+        if bad:
+            gaps |= {p for p, found in names.items() if found & bad}
         broken = {place[:2] for place in gaps}
         self.cells = {k: v for k, v in self.cells.items() if k[:2] not in broken}
         self.unfinished = sorted({scene for _, scene in broken})
@@ -460,7 +462,9 @@ class TriggerResults:
         stamps = [self.reference_stamps(dict(plan=c)) for c in plan["candidates"]]
         comparable = bool(
             panes.embedder
-            and None not in stamps[0]
+            and len(stamps) == 2
+            and len(stamps[0]) == len(stamps[1]) == 3
+            and all(x is not None for s in stamps for x in s)
             and sorted(stamps[0]) == sorted(stamps[1])
         )
         rows = [

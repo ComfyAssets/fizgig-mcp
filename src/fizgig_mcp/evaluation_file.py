@@ -284,6 +284,7 @@ class Evaluation(Part):
             (self.datasets, items),
             (self.checkpoints, names),
             (self.findings, {f.id for f in self.findings}),
+            (self.measured, {m.check for m in self.measured}),
             *((d.items, items[d.dataset]) for d in self.datasets),
         ):
             if len(whole) != len(unique):

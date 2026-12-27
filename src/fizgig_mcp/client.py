@@ -247,7 +247,11 @@ class Client:
             base_url=self.url, transport=transport, trust_env=False, timeout=60
         )
         self.session = None
+        self._auth_lock = threading.Lock()
         self.sent = threading.local()  # each worker counts its own requests
+
+    def close(self):
+        self.http.close()
 
     @property
     def writes(self) -> int:
@@ -271,10 +275,18 @@ class Client:
             ) from None
 
     def login(self):
-        self.connect()
-        self.authenticate()
+        with self._auth_lock:
+            self.start_session()
 
-    def connect(self):
+    def start_session(self):
+        """Under the lock. A login that fails leaves no session: with the new page token set,
+        the old one would still match an old preview."""
+        self.session = None
+        session = self.connect(_publish=False)
+        self.authenticate()
+        self.session = session
+
+    def connect(self, *, _publish=True):
         """Read the page token with one GET."""
         status, body = self.read("/")
         token = Token()
@@ -282,7 +294,10 @@ class Client:
         if status != 200 or not token.value:
             raise Problem("Missing Fizgig token. Check FIZGIG_URL.")
         self.http.headers["X-Fizgig-Token"] = token.value
-        self.session = digest(token.value)
+        session = digest(token.value)
+        if _publish:
+            self.session = session
+        return session
 
     def authenticate(self):
         """Send the password, when one is set, with one POST that starts a session."""
@@ -302,7 +317,9 @@ class Client:
         if not self.session:
             if not reauth:
                 raise Problem("No Fizgig session.")
-            self.login()
+            with self._auth_lock:
+                if not self.session:
+                    self.start_session()
         if payload is not None and not is_read(route, payload):
             self.sent.writes = self.writes + 1
         code, data = self.read("/api/" + route, payload, params)

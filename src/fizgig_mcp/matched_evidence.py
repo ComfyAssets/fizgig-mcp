@@ -145,8 +145,12 @@ def compare_datasets(current, reference):
 def pair_cells(current, reference):
     """(matched [(cell, cell)], unmatched rows). Only finished, intact pictures of the same
     prompt, seed and expected role are matched."""
-    theirs = {c["key"]: c for c in reference}
-    ours = {c["key"]: c for c in current}
+    ours_by_key = {}
+    for c in current:
+        ours_by_key.setdefault(c["key"], []).append(c)
+    theirs_by_key = {}
+    for c in reference:
+        theirs_by_key.setdefault(c["key"], []).append(c)
     matched, unmatched = [], []
 
     def leave(side, cell, reason):
@@ -160,13 +164,19 @@ def pair_cells(current, reference):
             )
         )
 
+    dup_current = {k for k, rows in ours_by_key.items() if len(rows) > 1}
+    dup_reference = {k for k, rows in theirs_by_key.items() if len(rows) > 1}
     for side, cells, others in (
-        ("current", current, theirs),
-        ("reference", reference, ours),
+        ("current", current, theirs_by_key),
+        ("reference", reference, ours_by_key),
     ):
         prompts = {key[0] for key in others}
         for cell in cells:
-            if cell["key"] not in others:
+            if cell["key"] in dup_current:
+                leave(side, cell, "duplicate prompt and seed in current")
+            elif cell["key"] in dup_reference:
+                leave(side, cell, "duplicate prompt and seed in reference")
+            elif cell["key"] not in others:
                 known = cell["key"][0] in prompts
                 leave(
                     side,
@@ -176,9 +186,13 @@ def pair_cells(current, reference):
                     else "prompt not in the other test",
                 )
     for cell in current:
-        other = theirs.get(cell["key"])
-        if other is None:
+        key = cell["key"]
+        if key in dup_current | dup_reference:
             continue
+        other_rows = theirs_by_key.get(key)
+        if not other_rows:
+            continue
+        other = other_rows[0]
         reason = pair_problem(cell, other)
         if reason:
             leave("both", cell, reason)

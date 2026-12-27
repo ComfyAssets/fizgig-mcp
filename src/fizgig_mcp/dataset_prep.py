@@ -21,8 +21,9 @@ from pydantic import Field
 
 from .client import Problem
 from .dataset_crops import CROPS_DIR, crop_changes, crop_files, crop_text_files
-from .datasets import DatasetRef, file_sha, snapshot
+from .datasets import DatasetRef, file_sha, is_mask, snapshot
 from .jobs import check
+from .review_files import is_link
 
 MaskWord = Annotated[
     str, Field(min_length=1, max_length=40, pattern=r"^[^,\n]*\S[^,\n]*$")
@@ -41,7 +42,34 @@ DONE = re.compile(
     r"(?:, (\d+) already there kept)?(?:, (\d+) picture\(s\) with nothing to mask)?"
     r"(?:, (\d+) skipped)?"
 )
-PRIVATE_LINE = re.compile(r"(?:^|\s)(?:/\S|[A-Za-z]:\\)")
+PRIVATE_LINE = re.compile(r"(?:^|[\s\"'(=])(?:/\S|[A-Za-z]:[/\\]|\\\\\S)")
+PREP_DIRS = re.compile(r"^(?:originals(?:_\d+)?|detail_masters)$", re.I)
+
+
+def refuse_mask_links(folder):
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if is_mask(entry.name) and is_link(Path(entry.path)):
+                    raise Problem(
+                        "A -masklabel entry is a link. Fizgig would write through it; "
+                        "fix it in the folder first."
+                    )
+    except OSError:
+        raise Problem("The dataset folder cannot be read.") from None
+
+
+def refuse_prep_links(folder):
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if PREP_DIRS.fullmatch(entry.name) and is_link(Path(entry.path)):
+                    raise Problem(
+                        f"{entry.name} is a link: Fizgig would move original photos "
+                        "out of the dataset through it. Fix it in the folder first."
+                    )
+    except OSError:
+        raise Problem("The dataset folder cannot be read.") from None
 
 
 def mask_counts(log):
@@ -74,20 +102,25 @@ def clean_lines(lines, folder):
 
 
 def tree_shas(folder, sizes, depth=3):
-    """SHA-256 of files of the given sizes anywhere within depth levels of folder."""
+    """(SHA-256 counts anywhere within depth levels, top-level {name: sha}) for matching sizes."""
     found = Counter()
+    top = {}
     base = len(folder.parts)
     for root, dirs, files in os.walk(folder):
-        if len(Path(root).parts) - base >= depth:
+        rel_depth = len(Path(root).parts) - base
+        if rel_depth >= depth:
             dirs.clear()
         for name in files:
             p = Path(root) / name
             try:
                 if not p.is_symlink() and p.stat().st_size in sizes:
-                    found[file_sha(p)] += 1
+                    digest_hex = file_sha(p)
+                    found[digest_hex] += 1
+                    if rel_depth == 0:
+                        top[name] = digest_hex
             except OSError:
                 continue
-    return found
+    return found, top
 
 
 class DatasetPrep:
@@ -120,6 +153,7 @@ class DatasetPrep:
         )
 
     def draft_masks(self, args, folder, snap):
+        refuse_mask_links(folder)
         info = self.api("masks/info", folder=str(folder))
         check(
             info.get("pictures") == len(snap.pictures),
@@ -181,11 +215,13 @@ class DatasetPrep:
 
     def execute_masks(self, r, p, private, folder):
         before = self.recheck(p, private, folder, gpu=p["sam"])
+        refuse_mask_links(folder)
         shas = before.mask_shas()
         if p["overwrite"] and shas:
             self.backup(r, folder, [pic.mask for pic in before.pictures if pic.mask])
-        # The backup took time: the same refusals again, right before the POST.
-        self.refuse_busy(folder, gpu=p["sam"], captions=True)
+        # The backup took time: the same checks again, right before the POST.
+        self.recheck(p, private, folder, gpu=p["sam"])
+        refuse_mask_links(folder)
         self.send(
             r,
             "masks/make",
@@ -275,6 +311,7 @@ class DatasetPrep:
 
     def draft_prep(self, args, folder, snap):
         check(snap.pictures, "The dataset has no pictures.")
+        refuse_prep_links(folder)
         if args["mode"] in FACE_MODES:
             check(
                 self.api("prep/options").get("face_tools"),
@@ -321,14 +358,22 @@ class DatasetPrep:
 
     def execute_prep(self, r, p, private, folder):
         before = self.recheck(p, private, folder)
+        refuse_prep_links(folder)
         originals = {
             pic.name: (file_sha(folder / pic.name), pic.stamp[0])
             for pic in before.pictures
         }
+        check(
+            all(sha for sha, _ in originals.values()),
+            "An original picture cannot be read. Nothing was written.",
+        )
         detail = p["mode"] == DETAIL
         crops = crop_files(folder) if detail else []
         texts = crop_text_files(folder) if detail else []
         shas = self.backup(r, folder, texts) if texts else {}
+        # Hashing and backup took time: recheck right before the POST.
+        self.recheck(p, private, folder)
+        refuse_prep_links(folder)
         self.send(
             r,
             "prep/run",
@@ -345,7 +390,7 @@ class DatasetPrep:
         )
         state = self.wait_prep(r, folder)
         after = snapshot(folder, before.ext)
-        found = tree_shas(folder, {size for _, size in originals.values()})
+        found, top_shas = tree_shas(folder, {size for _, size in originals.values()})
         wanted = Counter(sha for sha, _ in originals.values())
         # Each original needs its own surviving copy: identical originals count twice.
         lost = (
@@ -356,7 +401,7 @@ class DatasetPrep:
             1
             for pic in after.pictures
             if pic.name in originals
-            and file_sha(folder / pic.name) == originals[pic.name][0]
+            and top_shas.get(pic.name) == originals[pic.name][0]
         )
         r["result"] = dict(
             pictures_before=len(before.pictures),
@@ -396,7 +441,9 @@ class DatasetPrep:
 
     def verify_detail_captions(self, r, folder, texts, shas):
         """share_captions' copies (mirrored) and any other crop caption change."""
-        before = {rel: shas.get(rel) for rel in texts if rel.endswith(".txt")}
+        before = {
+            rel: shas.get(rel) for rel in texts if rel.casefold().endswith(".txt")
+        }
         counts = crop_changes(folder, ".txt", before, set())
         r["result"].update(
             crop_captions_mirrored=counts["mirrored"],

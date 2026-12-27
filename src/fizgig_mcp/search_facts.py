@@ -273,7 +273,10 @@ def evidence_problems(found, changed, goals):
     for goal in goals:
         rows = wanted_rows(goal, found["metrics"])
         if not rows or any(
-            not r.get("difference") or any(r["missing"].values()) for r in rows
+            not r.get("difference")
+            or r["difference"].get("standard_deviation") is None
+            or any(r["missing"].values())
+            for r in rows
         ):
             problems.append(f"{goal['metric']} is not measured on every picture.")
     return list(dict.fromkeys(problems))
@@ -310,7 +313,10 @@ def beats(a, b):
     signs = []
     for name in a:
         (x, xs), (y, ys) = a[name], b[name]
-        signs.append(0 if abs(x - y) <= max(xs, ys) else 1 if x > y else -1)
+        if xs is None or ys is None:
+            signs.append(0)
+        else:
+            signs.append(0 if abs(x - y) <= max(xs, ys) else 1 if x > y else -1)
     return signs
 
 

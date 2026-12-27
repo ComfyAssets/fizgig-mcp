@@ -150,12 +150,12 @@ def cache_summary(root, current, folder, refs):
     return result
 
 
-def profile_summary(w, path, family, trigger):
+def profile_summary(w, path, family, trigger, *, digest_hex=None):
     report = report_path(w.api, path, family)
-    profile = sidecar(report, path, family)
+    profile = sidecar(report, path, family, digest_hex=digest_hex)
     if not profile:
         return dict(status="absent")
-    context, parity = report_context(report, path, profile)
+    context, parity = report_context(report, path, profile, digest_hex=digest_hex)
     gain = profile.get("gain") or {}
     result = dict(
         status="limited",
@@ -375,10 +375,9 @@ def saved_refs_match(w, record):
     return len(paths) == 3
 
 
-def evidence(w, checkpoint, path, refs, overrides, controls=None):
+def evidence(w, checkpoint, path, refs, overrides, controls=None, *, fingerprint=None):
     pending = dict(overrides or {})
     rows = []
-    fingerprint = None
     for operation in ("royale", "sweep"):
         page = w.list_experiments(checkpoint=checkpoint, operation=operation, limit=4)
         for item in page["experiments"]:
@@ -655,10 +654,10 @@ def next_check(obs, *, saved_only=False):
     )
 
 
-def block_advice(w, checkpoint):
+def block_advice(w, checkpoint, *, digest_hex=None):
     """Checked block suggestions, or none without a readable profile."""
     try:
-        return w.recommend_adjustments(checkpoint)["checks"]
+        return w._recommend_adjustments(checkpoint, digest_hex=digest_hex)["checks"]
     except UNAVAILABLE:
         return []
 
@@ -693,8 +692,11 @@ def advise(
         refs = w.gallery_paths(checkpoint)
     except UNAVAILABLE:
         refs = []
+    fingerprint = sha(path)
     try:
-        profile = profile_summary(w, path, current["family"], trigger)
+        profile = profile_summary(
+            w, path, current["family"], trigger, digest_hex=fingerprint
+        )
     except UNAVAILABLE:
         profile = dict(status="unverified")
     observations = dict(
@@ -705,7 +707,9 @@ def advise(
         sample_prompts=prompt_counts(prompts, pattern),
         calibration=cache_summary(root, current, folder, refs),
         profile=profile,
-        experiments=evidence(w, checkpoint, path, refs, overrides, controls),
+        experiments=evidence(
+            w, checkpoint, path, refs, overrides, controls, fingerprint=fingerprint
+        ),
     )
     caveats = [
         "Current top-level .txt sidecars may differ from captions actually used during training.",
@@ -745,7 +749,7 @@ def advise(
         observations=observations,
         confounds=caveats,
         interpretation=interpret(observations),
-        recommendation_checks=block_advice(w, checkpoint),
+        recommendation_checks=block_advice(w, checkpoint, digest_hex=fingerprint),
         training_change=None,
         **action,
     )

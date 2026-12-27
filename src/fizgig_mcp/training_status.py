@@ -21,7 +21,7 @@ from .catalog import Handle
 from .client import Problem
 from .datasets import image_id, same_path
 from .jobs import check
-from .run_folders import Use, path_of, use_of, used_keys
+from .run_folders import Use, effective, path_of, use_of, used_keys
 from .training_log import log_events
 
 RUN_STATES = frozenset(
@@ -101,7 +101,13 @@ def untied_logs(record, runs):
     away (families/loss_watch.py _cleanup) only when its trainer starts. So a log is the run's own
     when it was written after the run started and no other run could have written it since."""
     started = number(record.get("started_at"))
-    folder = Path(record.get("output_dir") or "")
+    raw_dir = record.get("output_dir") or ""
+    if not raw_dir or not Path(raw_dir).is_absolute():
+        return dict(
+            step=UNTIED.format(what="loss"),
+            picture=UNTIED.format(what="per-picture loss"),
+        )
+    folder = Path(raw_dir)
     name = str(record.get("lora") or "").lower()
 
     def written(path):
@@ -114,7 +120,7 @@ def untied_logs(record, runs):
         times = [other.get(k) for k in ("started_at", "resumed_at", "ended_at")]
         return (
             number(times[0]) is None
-            or other.get("result") == "running"
+            or other.get("result") in ("running", "unknown")
             or max(number(t) or 0 for t in times) >= started
         )
 
@@ -152,7 +158,8 @@ def slope(values):
         return None
     mx, my = (n - 1) / 2, sum(values) / n
     den = sum((i - mx) ** 2 for i in range(n))
-    return round(sum((i - mx) * (v - my) for i, v in enumerate(values)) / den, 6)
+    val = sum((i - mx) * (v - my) for i, v in enumerate(values)) / den
+    return round(val, 6) if math.isfinite(val) else None
 
 
 def diverging_epochs(means):
@@ -282,12 +289,12 @@ class TrainingStatus:
         )
         return run
 
-    def live_record(self, run=None):
+    def live_record(self, run=None, runs=None):
         """The history record of the starting, running or paused run, if any."""
         run = run or self.run_status()
         if not active_folder(run):
             return None
-        return slot_record(run, self.api("runs")["runs"])
+        return slot_record(run, self.api("runs")["runs"] if runs is None else runs)
 
     def run_handle(self, record):
         return self.store.handle(
@@ -339,6 +346,12 @@ class TrainingStatus:
             return []
         values = run.get("values")
         if not isinstance(values, dict) or not values:
+            return None
+        found_switches = effective(values, run.get("family"))
+        if (
+            found_switches["regularisation"] is True
+            and found_switches["kind"] == "unknown"
+        ):
             return None
         main = run.get("image_folder")
         used = [path_of(values.get(k)) for _, k in used_keys(values, run.get("family"))]
@@ -401,7 +414,7 @@ class TrainingStatus:
     ):
         """Training health for one run (a run handle from list_runs) or the live one: the loss trend by epoch with non-finite and diverging epochs, per-image loss-watch verdicts with the problem images first, classified events from the run's log (warnings, errors, out of memory, NaN or infinite loss, instability, plateau, resume, previews, epoch boundaries and how it ended) as counts and epoch numbers, and optionally training-map numbers. availability says which logs exist and whether each can be tied to this run; a log that may be another run's is left out. Read-only; images are img- ids, never names, and log lines are never returned."""
         runs = self.api("runs")["runs"]
-        record, live = self.signal_record(run)
+        record, live = self.signal_record(run, runs=runs)
         untied = untied_logs(record, runs) if record else dict(step="", picture="")
         loss = {}
         if untied["step"] is None:
@@ -430,10 +443,11 @@ class TrainingStatus:
                 result["log_events"] = log
         return result
 
-    def signal_record(self, run):
-        runs = self.api("runs")["runs"]
+    def signal_record(self, run, runs=None):
+        if runs is None:
+            runs = self.api("runs")["runs"]
         if run == "live":
-            record = self.live_record()
+            record = self.live_record(runs=runs)
             if record:
                 record = next((r for r in runs if r.get("id") == record["id"]), record)
             return record, True
@@ -447,6 +461,11 @@ class TrainingStatus:
             None,
         )
         check(record, "That run is no longer in Fizgig's history.")
+        if (
+            record.get("result") == "unknown"
+        ):  # so listed after a week, still training or not
+            status = self.run_status()
+            return record, is_active(status) and slot_record(status, runs) is record
         return record, record.get("result") in ("running", "paused")
 
     def per_image(self, record, limit, availability):
@@ -477,7 +496,8 @@ class TrainingStatus:
 
     @staticmethod
     def flag(im):
-        name = Path(im.get("path") or "").name or str(im.get("key"))
+        raw = str(im.get("path") or "").replace("\\", "/")
+        name = Path(raw).name or str(im.get("key"))
         return dict(
             image=image_id(name),
             verdict=im["verdict"],
@@ -523,7 +543,8 @@ class TrainingStatus:
                     grid_mean(grids.get("effect")),
                 ]
             )
-        name = Path(names.get(key) or "").name or key
+        raw = str(names.get(key) or "").replace("\\", "/")
+        name = Path(raw).name or key
         return dict(
             image=image_id(name),
             epochs=rows[-50:],

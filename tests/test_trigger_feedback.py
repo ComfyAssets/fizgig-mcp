@@ -59,7 +59,7 @@ def test_packet_is_private_shuffled_and_unlabelled(lab):
     text = json.dumps(manifest).lower()
     assert "base" not in text and "original" not in text and "token" not in text
     assert result["feedback"]["status"] == "waiting"
-    assert result["feedback"]["open_with"].endswith(f"--experiment {exp}")
+    assert result["feedback"]["open_with"] == f"fizgig-feedback --experiment {exp}"
     assert str(path) not in json.dumps(result)
 
 

@@ -31,6 +31,7 @@ from .dataset_crops import CROPS_DIR, crop_changes, crop_files
 from .dataset_writes import check_folder, folder_id
 from .datasets import CaptionExt, DatasetRef, ImageId, file_sha, image_id
 from .jobs import check
+from .review_files import is_link
 
 CaptionText = Annotated[str, Field(max_length=2048)]
 Phrase = Annotated[str, Field(min_length=1, max_length=300)]
@@ -111,15 +112,20 @@ def written(text):
 
 def caption_files(folder, ext):
     """The caption files, their extension in any case: a disk that ignores case lets Fizgig
-    write over those too."""
-    return sorted(
-        p
-        for p in folder.iterdir()
-        if p.name.casefold().endswith(ext.casefold())
-        and not p.name.lower().endswith(".lyrics.txt")
-        and p.is_file()
-        and not p.is_symlink()
-    )
+    write over those too. A link matching the extension is refused, because Fizgig writes through it."""
+    found = []
+    for p in folder.iterdir():
+        if not p.name.casefold().endswith(ext.casefold()) or p.name.lower().endswith(
+            ".lyrics.txt"
+        ):
+            continue
+        check(
+            not is_link(p),
+            "A caption is a link, not a regular file or over 64 KiB. Fix it in the folder first.",
+        )
+        if p.is_file():
+            found.append(p)
+    return sorted(found)
 
 
 def found_by_fizgig(path, ext):
@@ -174,7 +180,14 @@ def put_back(source, path, sha, identity, unchanged):
         raise Problem("A caption's earlier file could not be put back.") from None
     finally:
         if temp and folder_id(path.parent) == identity:
-            Path(temp).unlink(missing_ok=True)
+            try:
+                os.chmod(temp, 0o600)
+            except OSError:
+                pass
+            try:
+                Path(temp).unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def add_note(r, text):
@@ -346,7 +359,7 @@ class DatasetCaptions:
             path = snap.caption_path(pic)
             raw = caption_bytes(path)
             before = read_text(raw) if raw is not None else ""
-            if raw is not None and raw == text.encode("utf-8"):
+            if raw is not None and raw == written(text):
                 continue
             changes.append(
                 dict(
@@ -377,6 +390,7 @@ class DatasetCaptions:
             )
         body.update(folder=str(folder), ext=ext)
         dry = self.api(ROUTES[args["edit"]], dict(body, apply=False))
+        by_caption = {pic.caption: pic.name for pic in snap.pictures if pic.caption}
         pictures = {Path(pic.name).stem: pic.name for pic in snap.pictures}
         changes = []
         for path in caption_files(folder, ext):
@@ -391,7 +405,9 @@ class DatasetCaptions:
                 new = added(old, args["start"], args["end"], trigger, args["each_line"])
             if new is None:
                 continue
-            picture = pictures.get(path.name[: -len(ext)], path.name)
+            picture = by_caption.get(
+                path.name, pictures.get(path.name[: -len(ext)], path.name)
+            )
             changes.append(
                 dict(
                     image=image_id(picture),
@@ -404,16 +420,21 @@ class DatasetCaptions:
                 )
             )
         upstream = [c for c in dry.get("changes") or [] if isinstance(c, dict)]
-        crops = [
-            c for c in upstream if str(c.get("name", "")).endswith("(detail crop)")
-        ]
-        top = {c.get("name"): c.get("new") for c in upstream if c not in crops}
+        top, names = {}, []
+        suffix = " (detail crop)"
+        for c in upstream:
+            cname = c.get("name")
+            if isinstance(cname, str) and cname.endswith(suffix):
+                names.append(cname[: -len(suffix)])
+            elif isinstance(cname, str) and cname.endswith("(detail crop)"):
+                names.append(cname[: -len("(detail crop)")].rstrip())
+            else:
+                top[cname] = c.get("new")
         check(
             dry.get("applied") is False
             and top == {c["file"]: c["after"][:SHOWN] for c in changes},
             "Fizgig's dry run and the local preview disagree. Nothing was planned.",
         )
-        names = [str(c.get("name"))[: -len(" (detail crop)")] for c in crops]
         return changes, names, body
 
     def unchanged_captions(self, p, private, folder):
@@ -440,6 +461,7 @@ class DatasetCaptions:
         crops = [rel for rel, _ in private.get("crops", [])]
         shas = self.backup(r, folder, list(planned) + crops)
         if p["edit"] not in ROUTES:  # set, and restore from a recaption's backup
+            self.still_allowed(p, private, folder)
             self.save_each(r, p, private, folder)
             self.verify_captions(r, p, private, folder)
             return

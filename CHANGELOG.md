@@ -12,6 +12,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - The README is now a short front page: install, settings and one connect command per client. The detailed tool documentation moved unchanged to `docs/reference.md`.
 
+### Fixed
+
+- Links and unusual names in a dataset, a snapshot or a saved form can no longer lead a read or write outside its folder. Captions, masks and Image Prep folders that are links are refused with a reason.
+- The review pages drop a slow sender after a fixed time, finish saves that are under way before they close, and accept a host name in any case. Two processes can no longer save the same caption review at once.
+- Missing, repeated or non-finite numbers no longer crash a comparison, a search or stopping advice, or pass as evidence.
+- A run that trains for more than a week counts as running in the training status, the logs and stopping advice.
+- A backup is removed again when a dataset step stops before it wrote anything.
+
+### Performance
+
+- Advice, plans and searches read each LoRA file and Profiler report once, not once per check. Large datasets, experiment pages and review pages need fewer file reads.
+
 ## [0.27.0] - 2026-12-24
 
 ### Added

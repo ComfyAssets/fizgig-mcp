@@ -318,6 +318,19 @@ def test_the_epoch_in_progress_is_left_out(ds):
     assert w.get_stopping_advice()["evidence"]["loss"]["epochs"] == 12
 
 
+def test_a_run_of_more_than_a_week_is_live_by_handle_too(ds, monkeypatch):
+    f, w = ds
+    f.train_here()
+    record = f.run_record
+    monkeypatch.setattr(f, "run_record", lambda: record() | dict(result="unknown"))
+    f.run_state["history_id"] = f.run_record()["id"]
+    run = w.list_runs()["runs"][0]["run"]
+    assert w.get_training_signals("live")["live"] is True
+    assert w.get_training_signals(run)["live"] is True
+    f.run_state = dict(state="idle", running=False)
+    assert w.get_training_signals(run)["live"] is False
+
+
 def test_no_run_is_insufficient(ds):
     _, w = ds
     out = w.get_stopping_advice()

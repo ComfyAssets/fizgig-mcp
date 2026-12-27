@@ -86,8 +86,11 @@ class SearchResults:
         if roles:
             self.check_order([key for key, _, exact in rendered if exact])
         reference, ambiguous = None, None
+        cache = dict(sha={}, trained={}, dataset={})
         try:  # one test of the baseline for all trials, or their gains cannot be compared
-            reference = only_test(rendered, self.lora_sha(base), "the baseline")
+            base_sha = self.lora_sha(base)
+            cache["sha"][base] = base_sha
+            reference = only_test(rendered, base_sha, "the baseline")
         except Problem as e:
             ambiguous = e
         ours = [t for t in record["trials"] if t["trial"] and t["state"] == "finished"]
@@ -98,9 +101,10 @@ class SearchResults:
                 if ambiguous:
                     raise ambiguous
                 source = self.lora_sha(trial["checkpoint"])
+                cache["sha"][trial["checkpoint"]] = source
                 pair = only_test(rendered, source, "this trial"), reference
-                found = self.compare_runs(
-                    trial["checkpoint"], base, *pair, subjects, roles
+                found = self._compare_runs(
+                    trial["checkpoint"], base, *pair, subjects, roles, cache=cache
                 )
             except Problem as e:
                 observations.append(dict(seen, metrics=[]))
@@ -132,7 +136,9 @@ class SearchResults:
                     for r in wanted_rows(goal, found["metrics"])
                 }
         best, relation = best_supported(gains)
-        if all(x["standing"] == "not_comparable" for x in interpretations):
+        if interpretations and all(
+            x["standing"] == "not_comparable" for x in interpretations
+        ):
             relation = "no_ranking"
         return dict(
             stage=stage,

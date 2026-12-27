@@ -7,10 +7,13 @@ let active = 0,
 const fmt = (v) => (v == null ? '—' : v.toFixed(2))
 function show(tile) {
   const first = anchor || tile
-  $('caption').textContent = first.label + (first === tile ? '' : '   /   ' + tile.label)
+  const same = first === tile
+  $('caption').textContent = first.label + (same ? '' : '   /   ' + tile.label)
   $('base').src = first.image + '.png'
-  $('over').src = tile.image + '.png'
-  $('blend').hidden = first === tile
+  $('over').hidden = same
+  if (same) $('over').removeAttribute('src')
+  else $('over').src = tile.image + '.png'
+  $('blend').hidden = same
   $('blend').value = 50
   $('blend').oninput()
   $('viewer').showModal()
@@ -123,19 +126,21 @@ function render() {
         )
     }
   }
-  const nav = add(root, 'nav')
-  add(
-    nav,
-    'p',
-    anchor
+  const nav = add(root, 'nav'),
+    navText = add(nav, 'p'),
+    unpin = add(nav, 'button', 'Unpin'),
+    pins = []
+  function updatePins() {
+    navText.textContent = anchor
       ? 'Pinned ' + anchor.label + '. Click a picture to compare.'
-      : 'Click to enlarge. Pin a picture to compare it with another.',
-  )
-  if (anchor)
-    add(nav, 'button', 'Unpin').onclick = () => {
-      anchor = null
-      render()
-    }
+      : 'Click to enlarge. Pin a picture to compare it with another.'
+    unpin.hidden = !anchor
+    for (const [btn, t] of pins) btn.textContent = anchor?.image === t.image ? 'Pinned' : 'Pin'
+  }
+  unpin.onclick = () => {
+    anchor = null
+    updatePins()
+  }
   for (const g of d.groups) {
     const sec = add(root, 'section')
     add(sec, 'h2', g.title)
@@ -153,10 +158,11 @@ function render() {
       add(bar, 'span', t.label)
       add(bar, 'b', fmt(t.value))
       const tools = add(card, 'div'),
-        pin = add(tools, 'button', anchor?.image === t.image ? 'Pinned' : 'Pin')
+        pin = add(tools, 'button', 'Pin')
+      pins.push([pin, t])
       pin.onclick = () => {
         anchor = anchor?.image === t.image ? null : t
-        render()
+        updatePins()
       }
       try {
         const key = 'fg:' + d.key + ':' + g.title + ':' + t.label + ':' + t.image,
@@ -184,6 +190,7 @@ function render() {
       }
     }
   }
+  updatePins()
 }
 async function refresh() {
   try {
@@ -191,7 +198,7 @@ async function refresh() {
     const s = JSON.stringify(next)
     if (
       (s !== previous || $('status').textContent.startsWith('Offline')) &&
-      document.activeElement.tagName !== 'TEXTAREA'
+      document.activeElement?.tagName !== 'TEXTAREA'
     ) {
       records = next
       render()

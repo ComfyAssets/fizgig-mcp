@@ -166,7 +166,9 @@ def attribute_findings(items, attribute, policy):
         findings += [
             finding(item, "policy_leak", attribute, "text_hint", False)
             for item in items
-            if item["text"] and item["evidence_id"] not in leaked
+            if item["evidence_id"]
+            and item["text"]
+            and item["evidence_id"] not in leaked
             if mentions(item["text"], attribute)
         ]
     return expected, variation, len(visible), findings, bound

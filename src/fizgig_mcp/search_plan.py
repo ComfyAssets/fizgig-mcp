@@ -294,9 +294,21 @@ class SearchPlan:
                 f"{', '.join(SEARCHABLE)}: Fizgig's LoRA file confirms these."
             )
         values, requested, _ = settings_form.apply_changes(schema, base, changes, base)
-        name = str(base[NAME]).strip()[:NAME_ROOM].rstrip(" .")
-        name = f"{name}-s{args['tag']}-t{n}"
-        own = os.path.join(self.output_folder(base), name)
+        base_name = str(base[NAME]).strip()[:NAME_ROOM].rstrip(" .")
+        check(
+            base_name
+            and base_name not in (".", "..")
+            and not base_name.startswith("-")
+            and not any(c in base_name for c in ("/", "\\", "\0")),
+            "The saved LoRA name cannot be used for trial output folders. Rename it in Fizgig.",
+        )
+        name = f"{base_name}-s{args['tag']}-t{n}"
+        out_root = self.output_folder(base)
+        own = os.path.join(out_root, name)
+        check(
+            Path(own).parent == Path(out_root),
+            "The saved LoRA name cannot be used for trial output folders. Rename it in Fizgig.",
+        )
         values = {**values, NAME: name, OUTPUT: own}
         form = SavedForm(saved.family, saved.folder, values, "")
         values, _, state = self.settle(schema, form, values)

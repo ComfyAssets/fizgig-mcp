@@ -30,7 +30,7 @@ from pathlib import Path
 
 from .client import Problem, digest
 from .datasets import same_path
-from .review_files import is_link
+from .review_files import JUNCTION, is_link
 from .settings_form import NAME, PATH_KEY, RESUME
 from .store import OWN_LOCKS
 from .training_status import number
@@ -136,7 +136,11 @@ def stamp(path):
 def content(path):
     """A plain file's SHA-256, or its identity when it is very large. Links are refused."""
     s = os.lstat(path)
-    if is_link(path) or not stat.S_ISREG(s.st_mode):
+    if (
+        stat.S_ISLNK(s.st_mode)
+        or getattr(s, "st_reparse_tag", 0) == JUNCTION
+        or not stat.S_ISREG(s.st_mode)
+    ):
         raise Problem(
             "The training files hold a link or special file, which cannot be checked. "
             "Replace it with a plain file, or use Fizgig's own page."
@@ -157,6 +161,11 @@ def tree(folder, counter):
     if is_link(folder):
         raise Problem("A training folder is a link. Use the real folder in Fizgig.")
     for root, folders, files in os.walk(folder, onerror=failed_walk):
+        counter.append(len(folders) + len(files))
+        if sum(counter) > FILES_LIMIT:
+            raise Problem(
+                "The training folders hold too many files to check. Use Fizgig's own page."
+            )
         folders.sort()
         for name in folders:
             full = os.path.join(root, name)
@@ -166,11 +175,6 @@ def tree(folder, counter):
         for name in sorted(files):
             full = os.path.join(root, name)
             found.append([os.path.relpath(full, folder), content(full)])
-        counter.append(len(folders) + len(files))
-        if sum(counter) > FILES_LIMIT:
-            raise Problem(
-                "The training folders hold too many files to check. Use Fizgig's own page."
-            )
     return found
 
 

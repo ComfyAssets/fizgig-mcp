@@ -60,7 +60,7 @@ class Board:
     def by_id(self):
         return self.snap.by_id
 
-    @property
+    @cached_property
     def ids(self):
         return [p.id for p in self.snap.pictures]
 

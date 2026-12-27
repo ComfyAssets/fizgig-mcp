@@ -14,6 +14,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from .client import Problem
 from .datasets import MASK_EXTS, DatasetRef, is_mask, snapshot
 from .jobs import check
 from .review_files import is_link
@@ -58,17 +59,23 @@ def walk(folder, deep):
     found, links = [Path()], 0
     if not deep:
         return found, links
-    for root, dirs, _ in os.walk(folder):
-        keep = []
-        for name in sorted(d for d in dirs if not d.startswith(".")):
-            path = Path(root, name)
-            if is_link(path):
-                links += 1
-                continue
-            keep.append(name)
-            found.append(path.relative_to(folder))
-        dirs[:] = keep
-        check(len(found) <= MAX_SCANNED, "The dataset holds too many sub-folders.")
+    try:
+        for root, dirs, _ in os.walk(folder):
+            keep = []
+            for name in sorted(d for d in dirs if not d.startswith(".")):
+                path = Path(root, name)
+                if is_link(path):
+                    links += 1
+                    continue
+                keep.append(name)
+                found.append(path.relative_to(folder))
+                check(
+                    len(found) <= MAX_SCANNED,
+                    "The dataset holds too many sub-folders.",
+                )
+            dirs[:] = keep
+    except OSError:
+        raise Problem("A sub-folder of the dataset cannot be read.") from None
     return found, links
 
 

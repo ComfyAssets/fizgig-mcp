@@ -13,10 +13,12 @@ judge() is pure, so the rules are testable without Fizgig. They are plain rules,
 Nothing here pauses, stops or starts a run.
 """
 
+import math
 import time
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from itertools import takewhile
+from pathlib import Path
 from statistics import mean, stdev
 from typing import Annotated, Literal
 
@@ -34,7 +36,9 @@ from .training_status import (
     DIVERGING,
     diverging_epochs,
     epoch_means,
+    is_active,
     number,
+    slot_record,
     untied_logs,
 )
 
@@ -70,8 +74,13 @@ def loss_trend(means, patience):
         return dict(direction=None, change=None, noise=None)
     before = [v for _, v in means[-2 * patience : -patience]]
     last = [v for _, v in means[-patience:]]
-    change = mean(last) - mean(before)
-    noise = ((stdev(before) ** 2 + stdev(last) ** 2) / patience) ** 0.5
+    try:
+        change = mean(last) - mean(before)
+        noise = math.hypot(stdev(before), stdev(last)) / math.sqrt(patience)
+    except OverflowError:
+        return dict(direction=None, change=None, noise=None)
+    if not (math.isfinite(change) and math.isfinite(noise)):
+        return dict(direction=None, change=None, noise=None)
     limit = max(NOISE_LIMIT * noise, SMALL_DROP * abs(mean(before)))
     direction = (
         "flat" if abs(change) <= limit else "falling" if change < 0 else "rising"
@@ -389,16 +398,20 @@ class StoppingAdvice:
     ):
         """Advice for one training run (a run handle, default the live one): continue, evaluate, pause, stop or insufficient_evidence. Advice only: it never pauses, stops or starts anything, and a person decides. It weighs the loss by epoch, saved epoch comparisons (compare_epochs), training previews and whether the dataset changed during the run. min_epochs and patience (epochs compared with as many before them, and how long a decline must last) set the least evidence; min_scored_epochs the same for likeness scores; max_epochs and max_hours are an optional budget, and reaching it advises stop. A flat loss or falling previews only lead to evaluate, because previews with the Turbo LoRA understate likeness. Each finding has a stable finding_id, signal, strength, evidence count and what speaks against it. missing lists what is unknown. An ended run is only ever told to evaluate."""
         limits = Limits(min_epochs, patience, min_scored_epochs, max_epochs, max_hours)
-        record, live = self.signal_record(run)
+        runs = self.api("runs")["runs"]
+        record, live = self.signal_record(run, runs=runs)
         if not record:
             return self.advice_reply(
                 None, live, judge(no_evidence(), limits), limits, {}, None
             )
-        runs = self.api("runs")["runs"]
         key = self.run_handle(record)
-        active = record.get("result") in ("running", "paused")
+        status = self.run_status()
+        live_now = slot_record(status, runs) is record and is_active(status)
+        active = live_now or record.get("result") == "paused"
         extra = []
-        means, nonfinite, now = self.own_loss(record, runs, extra)
+        means, nonfinite, now = self.own_loss(
+            record, runs, extra, live_status=status if live_now else None
+        )
         images, _ = self.loss_rows(record, runs)
         drift = self.run_drift(record, images)
         previews, quality = self.preview_series(key, record)
@@ -470,16 +483,20 @@ class StoppingAdvice:
             acted=False,
         )
 
-    def own_loss(self, record, runs, extra):
+    def own_loss(self, record, runs, extra, *, live_status=None):
         """(means and non-finite epochs of finished epochs, whether the epoch now in progress has
         no finite loss); nothing when the log may be another run's."""
         if why := untied_logs(record, runs)["step"]:
             extra.append(why)
             return [], [], False
         # Read before the log, so an epoch that ends in between still counts as unfinished.
-        now = self.run_status() if record.get("result") == "running" else None
+        now = live_status
+        if now is None and record.get("result") in ("running", "unknown"):
+            status = self.run_status()
+            if slot_record(status, runs) is record and is_active(status):
+                now = status
         means, nonfinite = epoch_means(self.api("runs/loss", id=record["id"]))
-        if now is None:
+        if now is None or now.get("state") == "paused":
             return means, nonfinite, False
         going = number((now.get("progress") or {}).get("epoch"))
         if going is None:
@@ -579,11 +596,21 @@ def this_runs(scores, folder, record):
     started = number(record.get("started_at"))
     if started is None:
         return {}
-    return {
-        name: score
-        for name, score in (scores or {}).items()
-        if (folder / name).is_file() and (folder / name).stat().st_mtime >= started
-    }
+    kept = {}
+    for name, score in (scores or {}).items():
+        if (
+            not isinstance(name, str)
+            or Path(name).name != name
+            or name in ("", ".", "..")
+        ):
+            continue
+        p = folder / name
+        try:
+            if not p.is_symlink() and p.is_file() and p.stat().st_mtime >= started:
+                kept[name] = score
+        except OSError:
+            continue
+    return kept
 
 
 def no_evidence():

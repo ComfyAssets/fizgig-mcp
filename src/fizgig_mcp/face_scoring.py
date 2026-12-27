@@ -9,6 +9,7 @@ counts and scores, never paths, file names or embeddings.
 
 import fnmatch
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
@@ -203,10 +204,23 @@ def run_helper(request, count):
 
 
 def parse_reply(code, stdout, count):
+    def no_constants(name):
+        raise ValueError(name)
+
+    def whole_int(value):
+        if type(value) is not int:
+            raise ValueError
+        return value
+
+    def finite_score(value):
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError
+        return round(float(value), 4)
+
     try:
         if len(stdout) > REPLY_LIMIT:
             raise ValueError
-        reply = json.loads(stdout)
+        reply = json.loads(stdout, parse_constant=no_constants)
         if not isinstance(reply, dict):
             raise ValueError
     except ValueError:
@@ -219,14 +233,14 @@ def parse_reply(code, stdout, count):
             HELPER_ERRORS.get(error, f"The face helper failed (exit {code}).")
         )
     try:
-        thresholds = {k: float(reply["thresholds"][k]) for k in THRESHOLDS}
+        thresholds = {k: finite_score(reply["thresholds"][k]) for k in THRESHOLDS}
         subjects = [
             dict(
-                references=int(s["references"]),
-                reference_faces=int(s["reference_faces"]),
+                references=whole_int(s["references"]),
+                reference_faces=whole_int(s["reference_faces"]),
                 own_median=None
                 if s["own_median"] is None
-                else round(float(s["own_median"]), 4),
+                else finite_score(s["own_median"]),
             )
             for s in reply["subjects"]
         ]
@@ -239,7 +253,7 @@ def parse_reply(code, stdout, count):
             or not all(0 < v < 1 for v in thresholds.values())
         ):
             raise ValueError
-        cross = round(float(reply["cross_similarity"]), 4)
+        cross = finite_score(reply["cross_similarity"])
     except (KeyError, TypeError, ValueError):
         raise Problem("The face helper's reply was malformed.") from None
     return dict(thresholds=thresholds, subjects=subjects, cross=cross, images=images)

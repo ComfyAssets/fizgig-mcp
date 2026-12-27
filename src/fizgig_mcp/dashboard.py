@@ -3,6 +3,7 @@
 import argparse
 import re
 import sys
+import threading
 
 from . import config, review_web
 from .client import Client, Problem
@@ -13,22 +14,31 @@ PAIRED = ("sweep", "studio", "trigger_test")
 
 
 def pairs(store, record, key):
+    found = store.get_many("pair", [p["pair"] for p in record["pairs"]])
     for pair in record["pairs"]:
-        item = store.get("pair", pair["pair"])
+        item = found[pair["pair"]]
         if item["experiment_id"] != key:
             raise Problem("Pair belongs to another experiment.")
         yield pair, item
 
 
-def images(store, key):
-    """Snapshot names an experiment may serve: stored hashes only, nothing read or hashed."""
+def _images_state(store, key):
+    """(names, live): snapshot hashes an experiment may serve and whether it may still grow."""
     record = store.get("exp", key)
     mode = record["plan"]["operation"]
+    live = record.get("state") in ("submitted", "running")
     if mode == "royale":
-        return set(snapshots(record))
+        return set(snapshots(record)), live
     if mode in PAIRED:
-        return {h for _, item in pairs(store, record, key) for h in item["sha256"]}
+        return {
+            h for _, item in pairs(store, record, key) for h in item["sha256"]
+        }, live
     raise Problem("Select a Royale, Studio, sweep or trigger-test experiment.")
+
+
+def images(store, key):
+    """Snapshot names an experiment may serve: stored hashes only, nothing read or hashed."""
+    return _images_state(store, key)[0]
 
 
 def damaged(store, record, names):
@@ -136,6 +146,23 @@ def project(store, key):
 
 
 def handler(store, keys):
+    guard = threading.Lock()
+    cached = {}  # finished experiment key -> frozenset of snapshot hashes
+
+    def allowed(name):
+        for k in keys:
+            with guard:
+                known = cached.get(k)
+            if known is None:
+                names, live = _images_state(store, k)
+                if not live:
+                    with guard:
+                        cached[k] = frozenset(names)
+                known = names
+            if name in known:
+                return True
+        return False
+
     class Viewer(review_web.Handler):
         static = review_web.assets("dashboard")
         writable = False
@@ -144,9 +171,7 @@ def handler(store, keys):
             try:
                 if route == "data":
                     return "application/json", [project(store, k) for k in keys]
-                if re.fullmatch(r"[0-9a-f]{64}\.png", route) and any(
-                    route[:-4] in images(store, k) for k in keys
-                ):
+                if re.fullmatch(r"[0-9a-f]{64}\.png", route) and allowed(route[:-4]):
                     return "image/png", store.read_image(route[:-4])
             except (Problem, ValueError, OSError, KeyError):
                 pass
@@ -163,8 +188,12 @@ def main():
     parser.add_argument("--minutes", type=int, default=120)
     config.add_option(parser)
     args = parser.parse_args()
-    if not 1 <= args.minutes <= 1440 or len(args.experiments) > 12:
-        parser.error("Share at most 12 experiments for 1–1440 minutes.")
+    if (
+        not 1 <= args.minutes <= 1440
+        or len(args.experiments) > 12
+        or not 0 <= args.port <= 65535
+    ):
+        parser.error("Share at most 12 experiments for 1–1440 minutes on port 0–65535.")
     try:
         config.load(args.config)
         store = SnapshotReader(Client().url)
@@ -172,15 +201,19 @@ def main():
             project(store, key)
     except Problem as e:
         parser.error(str(e))
-    with review_web.make_server(
-        None, args.host, args.port, args.minutes, handler(store, args.experiments)
-    ) as server:
+    try:
+        srv = review_web.make_server(
+            None, args.host, args.port, args.minutes, handler(store, args.experiments)
+        )
+    except (OSError, ValueError) as e:
+        parser.error(str(e))
+    with srv:
         print(
-            f"http://{review_web.netloc(server.host, server.server_port)}{server.prefix}",
+            f"http://{review_web.netloc(srv.host, srv.server_port)}{srv.prefix}",
             file=sys.stderr,
             flush=True,
         )
-        review_web.serve(server)
+        review_web.serve(srv)
 
 
 if __name__ == "__main__":

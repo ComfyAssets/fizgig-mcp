@@ -218,6 +218,26 @@ class RunCompare:
         | None = None,
     ):
         """Compare two LoRA checkpoints, usually from two training runs, on matched evidence only. Read-only; nothing is rendered. Lists which effective training settings (from the LoRA files), dataset files, render settings and scoring settings match, differ or are unknown. experiment_id: a finished test that rendered checkpoint; compare_experiment: the one that rendered compare_to (default: the same test, the closest match). Both must be full-quality tests or both epoch comparisons (compare_epochs, plan_evaluation). Only pictures with the same prompt (each run's own recorded trigger word may differ; with two people, give subjects in the order of their triggers), seed and expected people are compared, with sample counts, mean, median, standard deviation, paired differences (current minus reference) and trade-offs; the rest are listed in unmatched. subjects: two {name, references} as in score_two_subjects, needed to score full-quality pictures (CPU); render_roles replaces the planned roles by prompt position of experiment_id. It reports an observed difference, never a cause."""
+        return self._compare_runs(
+            checkpoint,
+            compare_to,
+            experiment_id,
+            compare_experiment,
+            subjects,
+            render_roles,
+        )
+
+    def _compare_runs(
+        self,
+        checkpoint,
+        compare_to,
+        experiment_id=None,
+        compare_experiment=None,
+        subjects=None,
+        render_roles=None,
+        *,
+        cache=None,
+    ):
         check(
             compare_experiment is None or experiment_id is not None,
             "compare_experiment needs an experiment_id.",
@@ -226,11 +246,24 @@ class RunCompare:
             experiment_id is not None or (subjects is None and render_roles is None),
             "subjects and render_roles need an experiment_id.",
         )
-        sources = [sha(self.resolve(x)) for x in (checkpoint, compare_to)]
+        if cache is None:
+            cache = dict(sha={}, trained={}, dataset={})
+
+        def cached_sha(key):
+            if key not in cache["sha"]:
+                cache["sha"][key] = sha(self.resolve(key))
+            return cache["sha"][key]
+
+        def cached_trained(key):
+            if key not in cache["trained"]:
+                cache["trained"][key] = self.training_record(key)
+            return cache["trained"][key]
+
+        sources = [cached_sha(x) for x in (checkpoint, compare_to)]
         check(sources[0] != sources[1], "Choose two different LoRAs.")
         experiments = [experiment_id, compare_experiment or experiment_id]
         tests = dict(kind=None, sides=[self.no_test(), self.no_test()])
-        trained = [self.training_record(x) for x in (checkpoint, compare_to)]
+        trained = [cached_trained(x) for x in (checkpoint, compare_to)]
         if experiment_id is not None:
             words = [run_triggers(meta, values) for meta, values, _ in trained]
             keys = prompt_keys(*words, ordered=subjects is not None)
@@ -241,7 +274,7 @@ class RunCompare:
         sides = [
             dict(
                 training=recipe_fields(meta) | trigger_fields(meta, values) | other,
-                dataset=read_dataset(folder, values, meta),
+                dataset=read_dataset(folder, values, meta, cached=cache["dataset"]),
                 **test,
             )
             for (meta, values, folder), other, test in zip(

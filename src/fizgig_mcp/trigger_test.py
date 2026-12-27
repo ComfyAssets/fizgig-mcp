@@ -268,7 +268,14 @@ class TriggerTest:
         run = self.store.get("ckpt", checkpoint)["run"]
         root, name = self.root(run, None)
         items = self.api("checkpoints", dir=str(root), run=name)["items"]
-        known = [e for x in items if (e := epoch_of(Path(x["path"]))) is not None]
+        known = [
+            e
+            for x in items
+            if x.get("kind") == "lora"
+            and (not name or x.get("run") == name)
+            and Path(x["path"]).parent == root
+            and (e := epoch_of(Path(x["path"]))) is not None
+        ]
         early = epoch is not None and known and epoch <= max(known) / 2
         return "early" if early else "late"
 

@@ -264,16 +264,35 @@ def worth_testing(label, layout):
 
 
 class Recommendations:
-    def recommendation_checks(self, checkpoint, candidates=()):
+    def recommendation_checks(
+        self,
+        checkpoint,
+        candidates=(),
+        *,
+        info=None,
+        context=None,
+        digest_hex=None,
+        page=None,
+    ):
         """Label every block suggestion this checkpoint's profile leads to. No renders.
 
         single_block_data says whether the report's one-block results could be read."""
-        info = self.get_profile(checkpoint=checkpoint)
-        profile, path = info["profile"], self.resolve(checkpoint)
+        path = self.resolve(checkpoint)
+        fingerprint = sha(path) if digest_hex is None else digest_hex
+        if info is None:
+            info = self._profile_info(checkpoint, digest_hex=fingerprint)
+        profile = info["profile"]
         if not profile["groups"]:
             return dict(checks=[], single_block_data="not_measured")
         gain = profile.get("gain") or {}
-        context = self.context(info)
+        if page is None:
+            page = verified_page(
+                report_path(self.api, path, info["family"]),
+                path,
+                digest_hex=fingerprint,
+            )
+        if context is None:
+            context = self.context(info, digest_hex=fingerprint, page=page)
         problems = validate(context["report"], gain, context["trigger"] or "")
         parity = context["report_parity"]["status"]
         if parity != "matched":
@@ -289,7 +308,6 @@ class Recommendations:
         names = [b.get("label") for b in blocks]
         status = "unavailable"
         if None not in names and len(set(names)) == len(names):
-            page = verified_page(report_path(self.api, path, info["family"]), path)
             labels = {b["label"]: b["id"] for b in blocks}
             singles = left_out_blocks(page, profile["groups"], labels)
             found += block_checks(
@@ -300,7 +318,7 @@ class Recommendations:
             elif page and "Each block left out" not in page:
                 status = "not_measured"
         checks = [
-            self.with_test(c, checkpoint, sha(path))
+            self.with_test(c, checkpoint, fingerprint)
             if parity != "mismatch"
             and c["claim"] == "cut_bleed"
             and worth_testing(c["label"], layout)

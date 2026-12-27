@@ -46,8 +46,15 @@ ExperimentHandle = Annotated[str, Field(pattern=r"^exp-[a-f0-9]{24,32}$")]
 
 
 def look_digest(rows):
+    def key(row):
+        name, score = row
+        return (name, score is None, 0 if score is None else score)
+
     return digest(
-        sorted([Path(r.get("path") or "").name, r.get("score")] for r in rows)
+        sorted(
+            ([Path(r.get("path") or "").name, r.get("score")] for r in rows),
+            key=key,
+        )
     )
 
 
@@ -215,10 +222,9 @@ class DatasetScreen:
                 names = json.loads(data or b"{}").get("baselines") or []
             except (ReviewError, ValueError, AttributeError):
                 names = []
+            valid = {p.name for p in snap.pictures}
             paths = [
-                str(folder / n)
-                for n in names
-                if isinstance(n, str) and (folder / n).is_file()
+                str(folder / n) for n in names if isinstance(n, str) and n in valid
             ]
             check(
                 len(paths) == 3 and len(set(paths)) == 3,
@@ -240,6 +246,7 @@ class DatasetScreen:
         snap = self.recheck(p, private, folder)
         if p["action"] == "exclude":
             return self.execute_exclude(r, p, private, folder, snap)
+        started_at = time.time()
         if "look" in p["checks"]:
             if (folder / SCORES).exists():
                 self.backup(r, folder, [SCORES])
@@ -256,7 +263,7 @@ class DatasetScreen:
                 self.still_allowed(p, private, folder)
             self.send(r, "dupes/scan", dict(folder=str(folder)))
             r["duplicates"] = self.dupes_result(folder, p["strictness"])
-        r["scanned_at"] = time.time()
+        r["scanned_at"] = started_at
         r["pictures"] = len(snap.pictures)
         r["partial"] = False
 
@@ -303,13 +310,20 @@ class DatasetScreen:
         first = self.dupes_status(folder, strictness)
         if first.get("stage") != "done":
             return first, []
-        groups, s = list(first.get("groups") or []), first
+        groups, s, prev = list(first.get("groups") or []), first, 0
+        truncated = bool(first.get("truncated"))
         for _ in range(MAX_PAGES):
             nxt = s.get("next_offset")
-            if not isinstance(nxt, int):
+            if type(nxt) is not int or nxt <= prev:
                 break
+            prev = nxt
             s = self.dupes_status(folder, strictness, nxt)
             groups += s.get("groups") or []
+        else:
+            if type(s.get("next_offset")) is int:
+                truncated = True
+        if truncated and not first.get("truncated"):
+            first = dict(first, truncated=True)
         return first, [g for g in groups if isinstance(g, dict)]
 
     def dupes_result(self, folder, strictness):
@@ -451,13 +465,14 @@ class DatasetScreen:
             )
             raise
         # Each moved picture needs its own new copy in the destination.
-        arrived = dest_shas(dest) - before
+        after = dest_shas(dest)
+        arrived = after - before
         verified = 0
         for n in names:
             if not (folder / n).exists() and arrived[shas[n]] > 0:
                 arrived[shas[n]] -= 1
                 verified += 1
-        lost = sum((before - dest_shas(dest)).values())
+        lost = sum((before - after).values())
         r["result"] = dict(
             moved=reply["moved"],
             errors=len(reply["errors"]),

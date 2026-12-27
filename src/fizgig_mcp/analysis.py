@@ -38,7 +38,7 @@ def report_parity(page, profile):
     return dict(status=status, checks=checks)
 
 
-def verified_page(report, path):
+def verified_page(report, path, *, digest_hex=None):
     """The HTML report's text, or an empty string unless it names this exact file."""
     if (
         report.is_symlink()
@@ -47,12 +47,14 @@ def verified_page(report, path):
     ):
         return ""
     page = report.read_text(encoding="utf-8", errors="replace")
-    named = f'<meta name="fizgig-lora-hash" content="{sha(path)}">' in page
+    expected = sha(path) if digest_hex is None else digest_hex
+    named = f'<meta name="fizgig-lora-hash" content="{expected}">' in page
     return page if named else ""
 
 
-def report_context(report, path, profile):
-    page = verified_page(report, path)
+def report_context(report, path, profile, *, digest_hex=None, page=None):
+    if page is None:
+        page = verified_page(report, path, digest_hex=digest_hex)
     if not page:
         return {}, report_parity("", profile)
     parity = report_parity(page, profile)
@@ -122,11 +124,26 @@ class ProfileTools:
         info = self.get_profile(checkpoint=checkpoint)
         return self.context(info)
 
-    def context(self, info):
+    def _profile_info(self, checkpoint, *, digest_hex=None):
+        info = self.lora_facts(checkpoint, digest_hex=digest_hex)[0]
+        if not info["existing_profile"]:
+            raise Problem(info.get("warning", "No matching profile found."))
+        return dict(
+            checkpoint=checkpoint,
+            family=info["family"],
+            profile=info["existing_profile"],
+            provenance="SHA-256 matched",
+        )
+
+    def context(self, info, *, digest_hex=None, page=None):
         p = self.resolve(info["checkpoint"])
         profile = info["profile"]
         context, parity = report_context(
-            report_path(self.api, p, info["family"]), p, profile
+            report_path(self.api, p, info["family"]),
+            p,
+            profile,
+            digest_hex=digest_hex,
+            page=page,
         )
         meta = self.api("metadata", path=str(p))["meta"] or {}
         trigger = str(
@@ -160,9 +177,8 @@ class ProfileTools:
             reference_note="Prefill reflects current gallery selections. The report does not identify original photos.",
         )
 
-    def analyze_profile(self, checkpoint: Handle):
-        """Explain group roles and estimated score-point changes on complete removal. Null means unavailable."""
-        info = self.get_profile(checkpoint=checkpoint)
+    def _analyze_profile(self, checkpoint, *, digest_hex=None, info=None, page=None):
+        info = info or self._profile_info(checkpoint, digest_hex=digest_hex)
         p = info["profile"]
         gain = p.get("gain") or {}
         rows = []
@@ -179,7 +195,7 @@ class ProfileTools:
                 )
             )
         return dict(
-            **self.context(info),
+            **self.context(info, digest_hex=digest_hex, page=page),
             rank_for=p["rank_for"],
             gain_points={
                 k: round(v * 100, 3) if v is not None else None for k, v in gain.items()
@@ -188,16 +204,36 @@ class ProfileTools:
             interpretation="Roles come from Fizgig. Quiet groups may be redundant. Negative removal deltas mean lower scores. Changes are relative image distances. Small effects may be noise. Groups interact.",
         )
 
-    def recommend_adjustments(self, checkpoint: Handle):
-        """Suggest a conservative bleed-reduction sweep from leave-one-group-out evidence, and check every block suggestion, the Profiler's own included, against what happens when those blocks are left out. Each entry in checks is supported, contradicted or uncertain, with its numbers and the cheapest confirming test. No renders."""
-        a = self.analyze_profile(checkpoint)
+    def analyze_profile(self, checkpoint: Handle):
+        """Explain group roles and estimated score-point changes on complete removal. Null means unavailable."""
+        return self._analyze_profile(checkpoint)
+
+    def _recommend_adjustments(self, checkpoint, *, digest_hex=None, page=None):
+        path = self.resolve(checkpoint)
+        fingerprint = sha(path) if digest_hex is None else digest_hex
+        info = self._profile_info(checkpoint, digest_hex=fingerprint)
+        if page is None:
+            page = verified_page(
+                report_path(self.api, path, info["family"]),
+                path,
+                digest_hex=fingerprint,
+            )
+        a = self._analyze_profile(
+            checkpoint, digest_hex=fingerprint, info=info, page=page
+        )
         if a["report_parity"]["status"] == "mismatch":
             return dict(
                 checkpoint=checkpoint,
                 warnings=a["warnings"],
                 candidates=[],
                 variants=[],
-                **self.recommendation_checks(checkpoint),
+                **self.recommendation_checks(
+                    checkpoint,
+                    info=info,
+                    context=a,
+                    digest_hex=fingerprint,
+                    page=page,
+                ),
                 rationale="Check the conflicting Profiler report and sidecar before tuning.",
             )
         layout = self.layout(a["family"]) if a["groups"] else {}
@@ -214,10 +250,23 @@ class ProfileTools:
             if bleed < 0 and like - bleed >= 3 and layout["kind"] == "stills":
                 candidates.append(dict(**row, advantage=round(like - bleed, 3)))
         candidates.sort(key=lambda x: -x["advantage"])
-        advice = self.recommendation_checks(checkpoint, candidates)
+        advice = self.recommendation_checks(
+            checkpoint,
+            candidates,
+            info=info,
+            context=a,
+            digest_hex=fingerprint,
+            page=page,
+        )
         checks = advice["checks"]
+        # The same blocks can have several checks: one contradiction is enough to leave them.
+        checked = [c["blocks"] for c in checks]
         contradicted = [c["blocks"] for c in checks if c["label"] == "contradicted"]
-        usable = [c for c in candidates if c["blocks"] not in contradicted]
+        usable = [
+            c
+            for c in candidates
+            if c["blocks"] in checked and c["blocks"] not in contradicted
+        ]
         variants = (
             [{k: v for k in usable[0]["blocks"]} for v in (0.9, 0.8, 0.7)]
             if usable
@@ -233,6 +282,10 @@ class ProfileTools:
             if variants
             else "No supported group cleared the 3-point screen with paired scores. Keep the original.",
         )
+
+    def recommend_adjustments(self, checkpoint: Handle):
+        """Suggest a conservative bleed-reduction sweep from leave-one-group-out evidence, and check every block suggestion, the Profiler's own included, against what happens when those blocks are left out. Each entry in checks is supported, contradicted or uncertain, with its numbers and the cheapest confirming test. No renders."""
+        return self._recommend_adjustments(checkpoint)
 
     def compare_profiles(self, first: Handle, second: Handle):
         """Compare two profiled checkpoints. Report confounds and second-minus-first gain differences."""

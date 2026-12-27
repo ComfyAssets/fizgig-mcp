@@ -36,11 +36,12 @@ def pair_issue(store, owner, plan, case, row):
         measurement = metrics.get(metric, {})
         if not isinstance(measurement, dict):
             return "invalid_metrics", []
-        delta = measurement.get("delta")
-        if delta is not None and (
-            type(delta) not in (float, int) or not math.isfinite(delta)
-        ):
-            return "invalid_metrics", []
+        for field in ("baseline", "tweaked", "delta"):
+            value = measurement.get(field)
+            if value is not None and (
+                type(value) not in (float, int) or not math.isfinite(value)
+            ):
+                return "invalid_metrics", []
     hashes = pair.get("sha256")
     if (
         not isinstance(hashes, list)

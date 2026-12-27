@@ -119,6 +119,36 @@ def test_a_transfer_has_an_overall_limit(server):
     assert out.count(b"HTTP/1.0 ") == 1
 
 
+@pytest.mark.parametrize("part", ["headers", "body"])
+def test_a_slow_request_has_an_overall_limit(server, part):
+    server.client_timeout = (
+        0.5  # each byte arrives sooner, so only the overall limit helps
+    )
+    host = f"127.0.0.1:{server.server_port}"
+    head = f"POST {server.prefix}save HTTP/1.1\r\nHost: {host}\r\n"
+    if part == "body":
+        head += (
+            f"Origin: http://{host}\r\nContent-Type: application/json\r\n"
+            "Content-Length: 1000\r\n\r\n"
+        )
+    else:
+        head += "X-Slow: "
+    with connect(server) as s:
+        s.sendall(head.encode())
+        s.settimeout(0.1)
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            try:
+                s.sendall(b" ")
+                if s.recv(100) == b"":
+                    return
+            except TimeoutError:
+                continue
+            except OSError:
+                return
+        pytest.fail("A slow sender kept its connection past the limit.")
+
+
 def test_expiry_is_rechecked_after_the_body_arrives(server, review):
     body = json.dumps(dict(csrf=server.csrf, op="x")).encode()
     host = f"127.0.0.1:{server.server_port}"

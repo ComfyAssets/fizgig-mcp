@@ -443,10 +443,11 @@ class Lifecycle(StartForm):
             plan["effects"].append(
                 "Fizgig's queue has entries: they can start by themselves after this run."
             )
+        paths = [f.key for f in schema.fields.values() if f.is_path]
         bound = [
             self.launch_inputs(launch),
             files_digest([state]),
-            inputs_digest(folder, values),
+            inputs_digest(folder, values, paths),
         ]
         busy, notes = self.launch_busy(run)
         return busy, notes, bound, (asked, launch_digest(launch)), private

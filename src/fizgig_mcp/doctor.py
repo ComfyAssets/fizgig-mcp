@@ -223,18 +223,21 @@ def check_fizgig(transport=None):
         return
     client.http.timeout = TIMEOUT
     try:
-        client.connect()
-    except Problem as e:
-        yield fail(
-            "fizgig",
-            UNREACHABLE,
-            str(e),
-            "Start Fizgig on this computer and set FIZGIG_URL to its address.",
-        )
-        yield skip("login", "Not checked: Fizgig did not answer.")
-        return
-    yield ok("fizgig", f"Fizgig answers at {client.url}.")
-    yield check_login(client)
+        try:
+            client.connect()
+        except Problem as e:
+            yield fail(
+                "fizgig",
+                UNREACHABLE,
+                str(e),
+                "Start Fizgig on this computer and set FIZGIG_URL to its address.",
+            )
+            yield skip("login", "Not checked: Fizgig did not answer.")
+            return
+        yield ok("fizgig", f"Fizgig answers at {client.url}.")
+        yield check_login(client)
+    finally:
+        client.close()
 
 
 def check_login(client):
@@ -305,6 +308,7 @@ def render_profiles():
 def check_comfy(transport=None):
     if not comfy_configured():
         return skip("comfyui", f"Not configured. Example profiles: {EXAMPLE}")
+    client = None
     try:
         renders = render_profiles() if comfy_renders() else "Renders are not set up."
         client = ComfyClient(transport)
@@ -318,6 +322,9 @@ def check_comfy(transport=None):
             "Start ComfyUI and check the FIZGIG_COMFY_ settings, or remove them. "
             f"Example profiles: {EXAMPLE}",
         )
+    finally:
+        if client is not None:
+            client.close()
     return ok("comfyui", f"Answers at {client.url}. {renders}")
 
 

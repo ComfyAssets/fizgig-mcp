@@ -58,6 +58,8 @@ def main(argv=None):
         srv = make_server(review, args.host, args.port, args.minutes)
     except ValueError:
         parser.error(wildcard)
+    except OSError:
+        parser.error("Cannot bind the requested address or port.")
     with srv:
         print(
             f"http://{netloc(srv.host, srv.server_port)}{srv.prefix}",

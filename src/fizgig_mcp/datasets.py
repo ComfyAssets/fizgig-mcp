@@ -13,6 +13,7 @@ its picture, matched case-insensitively (dataset/masks.py mask_for_stem); a capt
 
 import hashlib
 import os
+import stat
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,7 +24,7 @@ from pydantic import AfterValidator, Field
 from .catalog import configured_paths
 from .client import Problem, digest
 from .jobs import check
-from .review_files import safe_folder
+from .review_files import open_file, safe_folder
 
 PICTURE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp", ".avif"})
 MASK_SUFFIX = "-masklabel"
@@ -60,12 +61,20 @@ def image_id(name):
 
 
 def file_sha(path):
-    """SHA-256 of a regular file, None when it is missing or unreadable."""
+    """SHA-256 of a regular file, None when it is missing, a link or unreadable."""
     try:
-        with open(path, "rb") as f:
+        fd = open_file(path)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        with os.fdopen(os.dup(fd), "rb") as f:
             return hashlib.file_digest(f, "sha256").hexdigest()
     except OSError:
         return None
+    finally:
+        os.close(fd)
 
 
 def same_path(a, b):
@@ -73,12 +82,14 @@ def same_path(a, b):
 
     The disk decides, since only it knows whether it ignores case; normcase does nothing on
     macOS. The paths are compared only when one of them cannot be looked at."""
+    if not a or not b:
+        return False
     try:
-        return os.path.samefile(a or ".", b or ".")
+        return os.path.samefile(a, b)
     except OSError:
         pass
-    return os.path.normcase(os.path.realpath(str(a or "."))) == os.path.normcase(
-        os.path.realpath(str(b or "."))
+    return os.path.normcase(os.path.realpath(str(a))) == os.path.normcase(
+        os.path.realpath(str(b))
     )
 
 
@@ -162,9 +173,10 @@ def snapshot(folder, ext=".txt"):
                     files[entry.name] = stamp_of(entry)
     except OSError:
         raise Problem("The dataset folder cannot be read.") from None
-    lower = {name.lower(): name for name in files}
+    ordered = sorted(files)
+    lower = {name.lower(): name for name in reversed(ordered)}
     pictures = []
-    for name in sorted(files):
+    for name in ordered:
         if Path(name).suffix.lower() not in PICTURE_EXTS or is_mask(name):
             continue
         stem = Path(name).stem
@@ -176,9 +188,12 @@ def snapshot(folder, ext=".txt"):
             caption = None
         mask = next(
             (
-                lower[(stem + MASK_SUFFIX + e).lower()]
+                (stem + MASK_SUFFIX + e)
+                if (stem + MASK_SUFFIX + e) in files
+                else lower[(stem + MASK_SUFFIX + e).lower()]
                 for e in MASK_EXTS
-                if (stem + MASK_SUFFIX + e).lower() in lower
+                if (stem + MASK_SUFFIX + e) in files
+                or (stem + MASK_SUFFIX + e).lower() in lower
             ),
             None,
         )

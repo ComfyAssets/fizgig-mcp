@@ -467,7 +467,8 @@ class DatasetRecaption:
         check(
             all(i in chosen for i in wanted), "A picture is not part of that recaption."
         )
-        here = [i for i in wanted if i in snap.by_id]
+        by_id = snap.by_id
+        here = [i for i in wanted if i in by_id]
         changes, texts, since, unsure = [], [], [], []
         none = direct = 0
         for c in (chosen[i] for i in here):

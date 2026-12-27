@@ -189,6 +189,14 @@ def comparison_scores(workbench, experiment_id, run, checkpoints):
             settings=dict(width=plan.get("width"), height=plan.get("height")),
         ),
     )
+    unique_hashes = {
+        b["images"][i]["sha256"]
+        for i in range(len(plan["candidates"]))
+        for s in scenes
+        for n in s["batches"]
+        for b in (batches[n - 1],)
+    }
+    sound_by_sha = {h: intact(workbench.store, h) for h in unique_hashes}
     rows = []
     for i, candidate in enumerate(plan["candidates"]):
         key = checkpoints.key(candidate["epoch"], candidate["sha256"])
@@ -197,7 +205,7 @@ def comparison_scores(workbench, experiment_id, run, checkpoints):
             for s in scenes:
                 pair = [batches[n - 1] for n in s["batches"]]
                 shown = [b["images"][i]["sha256"] for b in pair]
-                sound = all(intact(workbench.store, x) for x in shown)
+                sound = all(sound_by_sha[x] for x in shown)
                 value = s["scores"][i][field] if sound else None
                 values.append(value)
                 chosen = {"trigger": [0], "plain": [1], "separation": [0, 1]}[field]

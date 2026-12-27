@@ -11,6 +11,7 @@ from .catalog import Handle
 from .client import Problem
 from .preview_quality import preview_quality
 from .review import ReviewMap
+from .settings_form import HIDDEN_PATH
 
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 PLACEHOLDER = re.compile(r"\{trigger\}", re.I)
@@ -193,7 +194,10 @@ class TrainingEvidence:
             (
                 x
                 for x in self.api("runs")["runs"]
-                if x["lora"] == name and Path(x["output_dir"]).resolve() == root
+                if x.get("lora") == name
+                and isinstance(x.get("output_dir"), str)
+                and x["output_dir"]
+                and Path(x["output_dir"]).resolve() == root
             ),
             None,
         )
@@ -203,14 +207,7 @@ class TrainingEvidence:
             )
         return root, current
 
-    def training_baseline(self, checkpoint: Handle):
-        """Check Fizgig's three selected training photos and the cached range across the remaining dataset. Returns scores only."""
-        self.resolve(checkpoint)
-        run = self.store.get("ckpt", checkpoint)["run"]
-        if not run:
-            raise Problem("Choose a training run checkpoint.")
-        root, current = self.history(run)
-        refs = list(self.gallery(checkpoint).values())
+    def _baseline(self, root, current, refs, data=None):
         result = dict(
             reference_count=len(refs), training_range=None, embedder=None, warnings=[]
         )
@@ -220,12 +217,12 @@ class TrainingEvidence:
             )
             return result
         try:
-            data = read_cache(root, current, refs)
-            if data:
+            cache = read_cache(root, current, refs) if data is None else data
+            if cache:
                 result["training_range"] = training_range(
-                    data, Path(current["image_folder"]).resolve()
+                    cache, Path(current["image_folder"]).resolve()
                 )
-                result["embedder"] = data.get("embedder_label")
+                result["embedder"] = cache.get("embedder_label")
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             pass
         if not result["training_range"]:
@@ -233,6 +230,16 @@ class TrainingEvidence:
                 "No matching real-photo distribution. Check the gallery's completed scoring pass."
             )
         return result
+
+    def training_baseline(self, checkpoint: Handle):
+        """Check Fizgig's three selected training photos and the cached range across the remaining dataset. Returns scores only."""
+        self.resolve(checkpoint)
+        run = self.store.get("ckpt", checkpoint)["run"]
+        if not run:
+            raise Problem("Choose a training run checkpoint.")
+        root, current = self.history(run)
+        refs = list(self.gallery(checkpoint).values())
+        return self._baseline(root, current, refs)
 
     def comparison_side(self, checkpoint, primary, saved_only, controls):
         """(advisor result, history record or None offline) for the second checkpoint."""
@@ -322,17 +329,17 @@ class TrainingEvidence:
             raise Problem(
                 "No matching gallery score cache. Check Fizgig Samples."
             ) from None
+        by_prompt = {}
+        for (e, j, s), v in cells.items():
+            if e > 0:
+                by_prompt.setdefault(j, {}).setdefault(s, []).append((e, v))
         result = []
         for i, prompt in enumerate(prompts[:32]):
             has = bool(pattern.search(prompt))
             row = dict(index=i, triggered=has, characters=len(prompt), measurements=[])
-            seeds = sorted({s for e, j, s in cells if j == i and e > 0})
-            for seed in seeds[:8]:
-                vals = [
-                    (e, v)
-                    for (e, j, s), v in cells.items()
-                    if e > 0 and j == i and s == seed
-                ]
+            seeds_map = by_prompt.get(i, {})
+            for seed in sorted(seeds_map)[:8]:
+                vals = seeds_map[seed]
                 valid = sorted((e, v) for e, v in vals if v is not None)
                 item = dict(
                     seed=seed, scored=len(valid), missing=len(vals) - len(valid)
@@ -347,7 +354,7 @@ class TrainingEvidence:
                         latest=round(100 * valid[-1][1], 2),
                     )
                 row["measurements"].append(item)
-            if include_text and not re.search(r"(?:^|\s)(?:/\S|[A-Za-z]:\\)", prompt):
+            if include_text and not HIDDEN_PATH.search(prompt):
                 row["prompt"] = prompt[:2048]
                 # Keep the same noun on both sides. Never produce a dangling “photo of,”.
                 plain = pattern.sub("", prompt).strip(" ,")
@@ -367,7 +374,7 @@ class TrainingEvidence:
         return dict(
             prompts=result,
             total=len(prompts),
-            baseline=self.training_baseline(checkpoint),
+            baseline=self._baseline(root, current, refs, data),
             preview_quality=(quality := preview_quality(current)),
             interpretation=("" if quality["conclusive"] else quality["note"] + " ")
             + "Points by prompt and fixed seed. A high untriggered score can indicate bleed. Different prompts or seeds confound comparisons. Retest suggested pairs on new seeds. This measures preview behavior, not training caption quality.",

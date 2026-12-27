@@ -228,6 +228,24 @@ def test_unexpected_follow_up_error_supersedes_previous_preview(sweeps, monkeypa
     assert len(f.posts) == posts
 
 
+def test_a_storage_error_supersedes_the_previous_preview_too(sweeps, monkeypatch):
+    f, w, r = sweeps
+    first = decide(w, r)
+    assert first["action"] == "preview"
+
+    def unreadable(*args, **kwargs):
+        raise StorageError("The record store could not be read.")
+
+    with monkeypatch.context() as m:
+        m.setattr(adaptive, "trigger_for", unreadable)
+        with pytest.raises(StorageError):
+            decide(w, r)
+    posts = len(f.posts)
+    with pytest.raises(Problem, match="superseded"):
+        w.run_experiment(first["plan_id"])
+    assert len(f.posts) == posts
+
+
 def test_budget_stop_still_records_fixed_reason(sweeps):
     _, w, r = sweeps
     assert decide(w, r, dict(BUDGET, total_seconds=0))["reason"] == "budget_exhausted"

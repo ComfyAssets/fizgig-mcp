@@ -1,6 +1,7 @@
 """Common short-lived HTTP session and asset transport for private review pages."""
 
 import hmac
+import io
 import ipaddress
 import json
 import os
@@ -61,6 +62,28 @@ def no_constants(name):
     raise ValueError(name)
 
 
+class Incoming(io.RawIOBase):
+    """The bytes of one request. idle limits each wait; the whole request, headers and body, gets
+    twice that, so a steady trickle cannot keep one of the server's few places."""
+
+    def __init__(self, sock, idle):
+        self.sock, self.idle = sock, idle
+        self.end = time.monotonic() + 2 * idle
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        left = self.end - time.monotonic()
+        if left <= 0:
+            raise TimeoutError
+        self.sock.settimeout(min(self.idle, left))
+        try:
+            return self.sock.recv_into(buffer)
+        finally:
+            self.sock.settimeout(self.idle)
+
+
 class Handler(BaseHTTPRequestHandler):
     """Subclass with an asset map and a full-match pattern for opaque image IDs."""
 
@@ -71,6 +94,8 @@ class Handler(BaseHTTPRequestHandler):
     def setup(self):
         self.timeout = self.server.client_timeout
         super().setup()
+        self.rfile.close()
+        self.rfile = io.BufferedReader(Incoming(self.connection, self.timeout))
 
     def handle(self):
         try:
@@ -114,7 +139,10 @@ class Handler(BaseHTTPRequestHandler):
         while rest:
             if time.monotonic() >= end:
                 raise TimeoutError
-            rest = rest[self.connection.send(rest[:CHUNK]) :]
+            sent = self.connection.send(rest[:CHUNK])
+            if sent <= 0:
+                raise BrokenPipeError
+            rest = rest[sent:]
 
     def fail(self, status, message):
         self.close_connection = True
@@ -127,9 +155,9 @@ class Handler(BaseHTTPRequestHandler):
             return None  # no browser speaks it; it only ever gets a 404
         if time.monotonic() >= srv.deadline:
             return None
-        if (
-            srv.allowed_hosts is not None
-            and self.headers.get("Host") not in srv.allowed_hosts
+        host = self.headers.get("Host")
+        if srv.allowed_hosts is not None and (
+            host is None or host.lower() not in srv.allowed_hosts
         ):
             return None
         try:
@@ -176,7 +204,8 @@ class Handler(BaseHTTPRequestHandler):
         if route != "save":
             return self.fail(404, "Not found")
         host = self.headers.get("Host") or ""
-        if not host or self.headers.get("Origin") != f"http://{host}":
+        origin = self.headers.get("Origin") or ""
+        if not host or origin.lower() != f"http://{host.lower()}":
             return self.fail(403, "Cross-origin request refused.")
         mime = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if mime != "application/json":
@@ -189,8 +218,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(400, "Bad request.")
         if length > LIMIT_BODY:
             return self.fail(413, "Request too large.")
+        raw = self.rfile.read(length)
+        if len(raw) < length:
+            return self.fail(400, "Malformed JSON.")
         try:
-            body = json.loads(self.rfile.read(length), parse_constant=no_constants)
+            body = json.loads(raw, parse_constant=no_constants)
         except (ValueError, RecursionError):
             return self.fail(400, "Malformed JSON.")
         if not isinstance(body, dict):
@@ -238,9 +270,14 @@ class Server(ThreadingHTTPServer):
         if not self.slots.acquire(blocking=False):
             self.shutdown_request(request)
             return
+        with self._done:
+            self._active += 1
         try:
             super().process_request(request, client_address)
         except BaseException:
+            with self._done:
+                self._active -= 1
+                self._done.notify_all()
             self.slots.release()
             raise
 
@@ -248,6 +285,9 @@ class Server(ThreadingHTTPServer):
         try:
             super().process_request_thread(request, client_address)
         finally:
+            with self._done:
+                self._active -= 1
+                self._done.notify_all()
             self.slots.release()
 
     def handle_error(self, request, client_address):
@@ -282,7 +322,7 @@ def bind_host(host):
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
-        return host  # a host name; the bound address is checked after binding
+        return host.lower()  # a host name; the bound address is checked after binding
     if address.is_unspecified:
         raise ValueError("Bind an explicit address, not a wildcard.")
     return address.compressed
@@ -291,6 +331,8 @@ def bind_host(host):
 def make_server(review, host, port, minutes, handler):
     if handler.writable:
         host = bind_host(host)
+    else:
+        host = host.strip().removeprefix("[").removesuffix("]")
     srv = (Server6 if ":" in host else Server)((host, port), handler)
     if (
         handler.writable
@@ -310,14 +352,20 @@ def make_server(review, host, port, minutes, handler):
     srv.client_timeout = CLIENT_TIMEOUT
     srv.transfer_timeout = TRANSFER_TIMEOUT
     srv.slots = threading.BoundedSemaphore(MAX_HANDLERS)
+    srv._active = 0
+    srv._done = threading.Condition()
     srv.timeout = 0.5
     return srv
 
 
 def serve(srv):
-    """Answer requests until the link expires, then let an in-flight save finish and stop."""
+    """Answer requests until the link expires, then let in-flight saves finish and stop."""
     while time.monotonic() < srv.deadline:
         srv.handle_request()
     if srv.review is not None:
+        end = time.monotonic() + min(srv.client_timeout, 15)
+        with srv._done:
+            while srv._active > 0 and (left := end - time.monotonic()) > 0:
+                srv._done.wait(left)
         with srv.review.lock:
             pass

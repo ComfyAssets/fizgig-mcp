@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import os
 import re
 from collections import Counter
 from pathlib import Path
@@ -15,12 +16,9 @@ from .training import finite
 
 
 def valid_measurement(cell):
-    a, b = cell.get("baseline"), cell.get("tweaked")
+    a, b, d = cell.get("baseline"), cell.get("tweaked"), cell.get("delta")
     return (
-        finite(a)
-        and finite(b)
-        and cell.get("delta") is not None
-        and math.isclose(b - a, cell["delta"], abs_tol=1e-7)
+        finite(a) and finite(b) and finite(d) and math.isclose(b - a, d, abs_tol=1e-7)
     )
 
 
@@ -142,7 +140,18 @@ def captions(run):
 
 def caption_changes(current, reference):
     try:
-        a, b = captions(current), captions(reference)
+        a = captions(current)
+        same_dir = (
+            a is not None
+            and current.get("image_folder")
+            and reference.get("image_folder")
+            and os.path.realpath(current["image_folder"])
+            == os.path.realpath(reference["image_folder"])
+            and preprocessing(current.get("values"))["extension"]
+            == preprocessing(reference.get("values"))["extension"]
+            and current.get("trigger") == reference.get("trigger")
+        )
+        b = a if same_dir else captions(reference)
     except (OSError, ValueError, TypeError):
         return None
     if not a or not b:

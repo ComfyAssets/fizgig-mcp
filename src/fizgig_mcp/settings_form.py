@@ -106,7 +106,7 @@ def same(a, b):
     """Equal as JSON. True is not 1, but 1 is 1.0: a page rewrites numbers that way."""
     if not isinstance(a, (bool, str)) and not isinstance(b, (bool, str)):
         if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-            return a == b
+            return (math.isnan(a) and math.isnan(b)) or a == b
     return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
 
 
@@ -433,8 +433,10 @@ def shown(schema, key, value):
         return "set" if value else "empty"
     if value is None:
         return "unset"
-    if isinstance(value, (bool, int, float)):
+    if isinstance(value, bool):
         return value
+    if isinstance(value, (int, float)):
+        return value if math.isfinite(value) else "unset"
     if isinstance(value, (dict, list)):
         return f"{len(value)} entries"
     if value == "":

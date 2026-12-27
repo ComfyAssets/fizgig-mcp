@@ -349,17 +349,18 @@ class Workbench(
             plan, body = self.setup_plan(args, path)
             binding = digest([self.client.session, body])
             return plan, binding, [], binding
-        info = self.lora_facts(key)[0]
+        prefs = self.api("prefs")
+        file_sha = sha(path)
+        info = self.lora_facts(key, prefs=prefs, digest_hex=file_sha)[0]
         family = info["family"]
         layout = info["layout"]
-        prefs = self.api("prefs")
         op = args["operation"]
         gpu = op != "weights"
         result = dict(
             **args,
             family=family,
             gpu=gpu,
-            source_sha256=sha(path),
+            source_sha256=file_sha,
             images_sent=False,
             base="Fizgig preferences",
             sampler="upstream default",
@@ -444,7 +445,7 @@ class Workbench(
                 )
         else:
             check(info["can_profile"], "Unsupported Profiler family.")
-            report = report_path(self.api, path, family)
+            report = report_path(self.api, path, family, prefs=prefs)
             collision = any(
                 os.path.lexists(p) for p in (report, report.with_suffix(".json"))
             )

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 import threading
 from pathlib import Path
@@ -29,6 +30,7 @@ from .review_files import (
     Malformed,
     ReviewError,
     checked_dir,
+    file_identity,
     need_private_folders,
     read_private,
     save_private,
@@ -165,7 +167,9 @@ class Feedback:
         if self.folder.stat().st_mode & 0o077:
             raise ReviewError("Use a dedicated private folder with permissions 700.")
         self.lock = threading.Lock()
-        self.raw = read_private(self.folder / MANIFEST, MAX_JSON)
+        self._verified = {}  # path -> file_identity last verified against expected bytes/hash
+        manifest = self.folder / MANIFEST
+        self.raw = read_private(manifest, MAX_JSON)
         try:
             self.packet = Packet.model_validate_json(self.raw or b"")
         except ValidationError:
@@ -175,12 +179,14 @@ class Feedback:
         self.questions = {q.id: q for q in self.packet.questions}
         self.public = self.packet.model_dump()
         self.images = {}
+        self.by_key = {}
         sizes = 0
         for q in self.public["questions"]:
             for a in q["artifacts"]:
                 name = a.pop("image")
                 if name:
                     path = self.folder / name
+                    before = self._regular_identity(path)
                     body = read_private(path, MAX_IMAGE)
                     if not body:
                         raise ReviewError("Missing or empty artifact image.")
@@ -193,12 +199,23 @@ class Feedback:
                         raise ReviewError("Use at most 128 MiB of images per packet.")
                     key = sha(body)
                     self.images[name] = (key, path)
+                    self.by_key.setdefault(key, path)
+                    if before and before == self._regular_identity(path):
+                        self._verified[path] = before
                     a["image_id"] = key
         self.evidence = sha(
             self.raw
             + json.dumps(sorted((n, k) for n, (k, _) in self.images.items())).encode()
         )
         self.results()
+
+    @staticmethod
+    def _regular_identity(path):
+        try:
+            st = os.lstat(path)
+        except OSError:
+            return None
+        return file_identity(st) if stat.S_ISREG(st.st_mode) else None
 
     def check_folder(self):
         if (
@@ -208,23 +225,38 @@ class Feedback:
         ):
             raise ReviewError("The review directory is no longer private.")
 
+    def _unchanged(self, path, expected, limit, *, raw=False):
+        before = self._regular_identity(path)
+        if before is not None and self._verified.get(path) == before:
+            return True
+        body = read_private(path, limit)
+        ok = (body == expected) if raw else (sha(body or b"") == expected)
+        if not ok:
+            self._verified.pop(path, None)
+            return False
+        if before is not None and before == self._regular_identity(path):
+            self._verified[path] = before
+        else:
+            self._verified.pop(path, None)
+        return True
+
     def verify(self):
         self.check_folder()
-        if read_private(self.folder / MANIFEST, MAX_JSON) != self.raw:
+        if not self._unchanged(self.folder / MANIFEST, self.raw, MAX_JSON, raw=True):
             raise ReviewError("Packet changed. Create a new private review folder.")
         for key, path in self.images.values():
-            if sha(read_private(path, MAX_IMAGE) or b"") != key:
+            if not self._unchanged(path, key, MAX_IMAGE):
                 raise ReviewError(
                     "An artifact changed. Create a new private review folder."
                 )
 
     def image(self, key):
         self.check_folder()
-        for expected, path in self.images.values():
-            if expected == key:
-                body = read_private(path, MAX_IMAGE)
-                if body and sha(body) == key:
-                    return MIME[path.suffix], body
+        path = self.by_key.get(key)
+        if path is not None:
+            body = read_private(path, MAX_IMAGE)
+            if body and sha(body) == key:
+                return MIME[path.suffix], body
         raise KeyError
 
     def results(self):

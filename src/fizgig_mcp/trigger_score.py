@@ -39,13 +39,22 @@ def criteria(stage, purpose):
 
 def judge(values, limit, *, above, margin):
     """Every seed must clear the limit. Inside the margin nothing is settled."""
-    gaps = [None if v is None else (v - limit if above else limit - v) for v in values]
+    gaps = [
+        None
+        if v is None or not math.isfinite(v)
+        else (v - limit if above else limit - v)
+        for v in values
+    ]
     known = [g for g in gaps if g is not None]
     if any(g < -margin for g in known):
         return "fail"
     if not gaps or None in gaps:
         return "unavailable"
-    return "pass" if all(g > margin or margin == 0 for g in known) else "inconclusive"
+    return (
+        "pass"
+        if all((g >= 0 if margin == 0 else g > margin) for g in known)
+        else "inconclusive"
+    )
 
 
 def following(rows):

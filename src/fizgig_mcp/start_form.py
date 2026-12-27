@@ -127,7 +127,13 @@ class StartForm:
             all(map(os.path.isabs, files)),
             "The face finder's YOLO model needs its full path in Fizgig's Image Prep settings.",
         )
-        return [found["detector"], [[p, model_stamp(p)] for p in files]]
+        try:
+            stamps = [[p, model_stamp(p)] for p in files]
+        except OSError:
+            raise Problem(
+                "A face finder model file cannot be read. Check Image Prep settings in Fizgig."
+            ) from None
+        return [found["detector"], stamps]
 
     @staticmethod
     def check_launch(launch, private):

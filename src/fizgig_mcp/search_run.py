@@ -34,7 +34,7 @@ from .search_facts import (
     trial_cost,
 )
 from .training_settings import SavedForm
-from .training_status import number
+from .training_status import number, safe_text
 
 NEXT = {
     "pending": "Call continue_search to start the next trial.",
@@ -260,7 +260,8 @@ class SearchRun:
             last = trial.get("detail")
             return "starting", None, last and f"The last attempt did not start. {last}"
         if start["state"] in ("partial", "unknown"):
-            return "waiting" if start["state"] == "partial" else "unknown", None, detail
+            waiting = start["state"] == "partial" and "observed" not in start
+            return "waiting" if waiting else "unknown", None, detail
         if "observed" not in start:
             return "failed", None, detail
         run = self.store.get("run", start["observed"]["run"])
@@ -274,6 +275,7 @@ class SearchRun:
         if result in (
             "running",
             "unknown",
+            None,
         ):  # unknown: listed so after a week of training
             return "running", row, None
         if result == "paused":
@@ -299,12 +301,13 @@ class SearchRun:
             trial.update(state="failed", detail=detail, hours=0.0)
         elif status == "ended" and not row:
             trial.update(state="invalid", detail=detail)
-        elif status == "ended" and row["result"] == "finished":
+        elif status == "ended" and row.get("result") == "finished":
             self.check_evidence(record, trial, row)
         elif status == "ended" and row.get("oom"):
             trial.update(state="invalid", detail=RECOVERED)
         elif status == "ended":
-            trial.update(state="failed", detail=f"The run {row['result']}.")
+            outcome = safe_text(row.get("result")) or "unknown"
+            trial.update(state="failed", detail=f"The run {outcome}.")
 
     def check_evidence(self, record, trial, row):
         """A finished trial counts only if it trained what was approved on the same files."""

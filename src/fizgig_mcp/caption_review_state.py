@@ -10,7 +10,14 @@ import hashlib
 import os
 import stat
 import threading
+import time
+from contextlib import contextmanager
 from typing import Annotated, Literal
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows refused by need_private_folders()
+    fcntl = None
 
 from pydantic import (
     BaseModel,
@@ -245,6 +252,32 @@ def write_atomic(review, payload):
     save_private(review, HUMAN_FILE, payload)
 
 
+@contextmanager
+def review_lock(review, timeout=2.0):
+    """Cross-process exclusive lock on the review directory without creating extra files."""
+    if fcntl is None:
+        yield
+        return
+    dir_fd = os.open(review, DIR_FLAGS)
+    locked = False
+    try:
+        end = time.monotonic() + timeout
+        while True:
+            try:
+                fcntl.flock(dir_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                locked = True
+                break
+            except BlockingIOError:
+                if time.monotonic() >= end:
+                    raise Conflict() from None
+                time.sleep(0.02)
+        yield
+    finally:
+        if locked:
+            fcntl.flock(dir_fd, fcntl.LOCK_UN)
+        os.close(dir_fd)
+
+
 def as_dict(obs):
     return None if obs is None else obs.model_dump()
 
@@ -268,6 +301,7 @@ class Review:
         self.lock = threading.Lock()
         self.hashes = {}
         self.current = {}
+        self._human_cache = None  # (stat_signature | None, set of evidence_ids)
 
     # ------------------------------------------------------------ evidence
 
@@ -435,10 +469,24 @@ class Review:
         return MIME[image.suffix.lower()], body
 
     def human_ids(self):
+        path = self.review / HUMAN_FILE
         try:
-            return {o.evidence_id for o in load_human(self.review).observations}
+            st = os.lstat(path)
+            sig = stat_signature(st) if stat.S_ISREG(st.st_mode) else False
+        except FileNotFoundError:
+            sig = None
+        except OSError:
+            sig = False
+        if sig is not False and self._human_cache and self._human_cache[0] == sig:
+            return self._human_cache[1]
+        try:
+            ids = frozenset(o.evidence_id for o in load_human(self.review).observations)
         except ReviewError:
+            self._human_cache = None
             return set()
+        if sig is not False:
+            self._human_cache = (sig, ids)
+        return ids
 
     # ------------------------------------------------------------ saving
 
@@ -447,7 +495,7 @@ class Review:
             request = request_adapter.validate_python(body)
         except ValidationError as e:
             raise field_problem(e) from None
-        with self.lock:
+        with self.lock, review_lock(self.review):
             human = load_human(self.review)
             if request.revision != human.revision:
                 raise Conflict()
@@ -455,6 +503,7 @@ class Review:
             updated = updated.model_copy(update=dict(revision=human.revision + 1))
             payload = updated.model_dump_json(indent=1).encode() + b"\n"
             write_atomic(self.review, payload)
+            self._human_cache = None
             return dict(revision=updated.revision)
 
     def updated(self, human, request):
@@ -473,7 +522,15 @@ class Review:
         return human.model_copy(update=dict(observations=observations, notes=notes))
 
     def decision(self, request):
-        record = self.index().get(request.evidence_id)
+        cached = self.current.get(request.evidence_id)
+        record = None
+        if cached is not None:
+            pair = self.entry(cached["image"])
+            if pair and pair[0] == request.evidence_id:
+                record = pair[1]
+                self.current[request.evidence_id] = record
+        if record is None:
+            record = self.index().get(request.evidence_id)
         if record is None:
             raise Invalid("This image or caption changed since review. It is stale.")
         text = record["text"]

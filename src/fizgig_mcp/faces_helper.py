@@ -68,7 +68,7 @@ def faces(np, image_cls, detector, embedder, path, centroids, pad, min_face):
     for face in detector.detect_all(path):
         x1, y1, x2, y2 = face.bbox
         w, h = x2 - x1, y2 - y1
-        if w < min_face:
+        if w < min_face or h < min_face:
             continue
         box = (
             max(0, int(x1 - pad * w)),
@@ -76,6 +76,8 @@ def faces(np, image_cls, detector, embedder, path, centroids, pad, min_face):
             min(width, int(x2 + pad * w)),
             min(height, int(y2 + pad * h)),
         )
+        if box[2] <= box[0] or box[3] <= box[1]:
+            continue
         v = embedder.embed_pil(img.crop(box))[0]
         if v is None:
             continue

@@ -14,6 +14,7 @@ marks) and web/server.py _run_stages(). Fizgig has no automatic early stop and p
 divergence message: a run ends early only when it is stopped, paused or fails.
 """
 
+import math
 import os
 import re
 import time
@@ -104,6 +105,9 @@ class Reader:
             self.line(line[:LINE_LIMIT].strip())
 
     def line(self, text):
+        if found := LOGGER.match(text):
+            self.logged(found[1], text[found.end() :])
+            return
         if bar := BAR.search(text):
             # The logger's text can follow a bar's redraw on the same line.
             message = LOGGER.search(text, bar.end())
@@ -271,7 +275,9 @@ def old_logs(starts: int) -> dict:
 
 
 def seconds(value):
-    return float(value) if type(value) in (int, float) else None
+    return (
+        float(value) if type(value) in (int, float) and math.isfinite(value) else None
+    )
 
 
 def run_logs(folder, record, runs):
@@ -280,7 +286,13 @@ def run_logs(folder, record, runs):
     begun = seconds(record.get("started_at"))
     if begun is None:
         return []
-    ended = seconds(record.get("ended_at")) or time.time()
+    resumed = seconds(record.get("resumed_at"))
+    if record.get("result") in ("running", "unknown"):
+        ended = time.time()
+    else:
+        ended = seconds(record.get("ended_at")) or time.time()
+        if resumed is not None and resumed > ended:
+            ended = time.time()
 
     def label(lora):
         return re.sub(r"[^\w.-]+", "_", lora or "run")[:80]
@@ -337,6 +349,11 @@ def planned_epochs(record):
 
 def log_events(record, runs):
     """The reply block for one history record; {"logs_read": 0, "note"} without a log."""
+    if os.getenv("FIZGIG_USER_DATA"):
+        return dict(
+            logs_read=0,
+            note="FIZGIG_USER_DATA is set, and logs in such a folder are not read.",
+        )
     try:
         paths = run_logs(logs_folder(), record, runs)
     except Problem as e:

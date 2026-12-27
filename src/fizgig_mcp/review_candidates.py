@@ -27,7 +27,8 @@ from .caption_files import (
     norm,
     preprocessing,
     read_bounded,
-    trigger_checks,
+    trigger_missing_state,
+    trigger_pattern,
 )
 from .caption_review_state import LIMIT_HUMAN
 from .catalog import Cursor, page
@@ -139,9 +140,10 @@ def add_captions(board, trigger, multi):
         return texts
     board.cover("trigger", "measured")
     board.settle("trigger", unknown={i for i in board.ids if i not in texts})
+    pattern = trigger_pattern(trigger)
     for image, text in texts.items():
-        found = trigger_checks([text], trigger, multi)
-        if not (found["trigger_missing"] or found["trigger_inside_word"]):
+        lacking, inside = trigger_missing_state(text, trigger, pattern, multi)
+        if not lacking:
             continue
         board.add(
             "trigger",
@@ -151,7 +153,7 @@ def add_captions(board, trigger, multi):
             board.caption_plan(image),
             count=1,
             unit="files",
-            strength=dict(inside_another_word=bool(found["trigger_inside_word"])),
+            strength=dict(inside_another_word=inside),
             against=[
                 "Pictures of ordinary people or of another subject leave the word out on "
                 "purpose."
@@ -172,6 +174,9 @@ def add_review(board, run, record, trigger):
         why = detail or f"No confirmed caption review can be used ({status})."
         return board.cover("caption_review", "unknown", why)
     try:
+        entries = eligible(board.snap.folder)
+        if entries is None:
+            raise ValueError
         audit = audit_captions(
             board.snap.folder,
             trigger,
@@ -180,10 +185,10 @@ def add_review(board, run, record, trigger):
             detail=True,
             limit=LIMIT_HUMAN,
             policy=human.policy,
+            entries=entries,
         )
         if audit["status"] != "audited":
             raise ValueError
-        entries = eligible(board.snap.folder) or []
         items = zip(entries, audit.get("items", []), strict=True)
         verdicts = {image_id(e.name): i["visual"] for e, i in items}
     except UNUSABLE:
@@ -196,9 +201,10 @@ def add_review(board, run, record, trigger):
         "caption_review", "measured", reviewed=sum(bool(v) for v in judged.values())
     )
     board.settle("caption_review", unknown={i for i in board.ids if not judged.get(i)})
+    by_id = board.by_id
     for image, rows in judged.items():
         wrong = [v["attribute"] for v in rows if v["verdict"] == "contradiction"]
-        if not wrong:
+        if not wrong or image not in by_id:
             continue
         board.add(
             "caption_review",
@@ -240,12 +246,20 @@ def why_no_loss(record, offered):
 
 def split_rows(images, folder):
     """({img id: row} of this folder's own pictures, how many belong elsewhere)."""
-    own, elsewhere = {}, 0
+    own, elsewhere, same = {}, 0, {}
     for row in images:
         path = row.get("path")
-        if path and same_path(Path(path).parent, folder):
-            own[image_id(Path(path).name)] = row
-        elif path or not in_folder(row):
+        if isinstance(path, str) and path:
+            p = Path(path)
+            if p.is_absolute():
+                parent = str(p.parent)
+                if parent not in same:
+                    same[parent] = same_path(p.parent, folder)
+                if same[parent]:
+                    own[image_id(p.name)] = row
+                    continue
+            elsewhere += 1
+        elif not in_folder(row):
             elsewhere += 1
     return own, elsewhere
 
@@ -338,6 +352,8 @@ def add_look(board, look):
     by_id = board.by_id
     scored = {}
     for row in look.get("rows") or []:
+        if not isinstance(row, dict):
+            continue
         image = image_id(Path(row.get("path") or "").name)
         if number(row.get("score")) is None or image not in by_id:
             continue
@@ -370,21 +386,34 @@ def add_look(board, look):
         )
 
 
-def own_picture(board, item):
+def own_picture(board, item, same=None):
     """The img- id of a scanned file that is a picture of the folder itself, else None."""
-    path = Path(item.get("path") or "")
+    if not isinstance(item, dict):
+        return None
+    raw = item.get("path")
+    if not isinstance(raw, str) or not raw:
+        return None
+    path = Path(raw)
+    if not path.is_absolute():
+        return None
     image = image_id(path.name)
-    here = image in board.by_id and same_path(path.parent, board.snap.folder)
-    return image if here else None
+    if image not in board.by_id:
+        return None
+    parent = str(path.parent)
+    if same is not None:
+        if parent not in same:
+            same[parent] = same_path(path.parent, board.snap.folder)
+        return image if same[parent] else None
+    return image if same_path(path.parent, board.snap.folder) else None
 
 
-def whole_scan(board, overview, groups):
+def whole_scan(board, overview, groups, same=None):
     """Whether a finished duplicate scan compared as many pictures as the folder holds, without a
     failure and without one from elsewhere in a group. Fizgig counts what it was given and lists
     what it could not read (web/duplicates.py)."""
     members = [i for g in groups for i in g.get("items") or []]
     return (
-        all(own_picture(board, i) for i in members)
+        all(own_picture(board, i, same) for i in members)
         and number(overview.get("total"))
         == number(overview.get("scanned"))
         == len(board.ids)
@@ -397,7 +426,8 @@ def add_duplicates(board, overview, groups, texts):
     if overview.get("stage") != "done":
         why = "No finished duplicate scan of this folder: plan_dataset_screen runs one."
         return board.cover("duplicates", "unknown", why)
-    whole = whole_scan(board, overview, groups)
+    same = {}
+    whole = whole_scan(board, overview, groups, same)
     board.cover(
         "duplicates",
         "measured",
@@ -409,14 +439,14 @@ def add_duplicates(board, overview, groups, texts):
     )
     board.settle("duplicates", unknown=() if whole else set(board.ids))
     for group in groups:
-        add_group(board, group, number(overview.get("strictness")), texts)
+        add_group(board, group, number(overview.get("strictness")), texts, same)
 
 
-def add_group(board, group, strictness, texts):
+def add_group(board, group, strictness, texts, same=None):
     """One group of alike pictures. Only files that are byte for byte the same now are called
     identical, whatever the scan said."""
     by_id, folder = board.by_id, board.snap.folder
-    here = {own_picture(board, i) for i in group.get("items") or []} - {None}
+    here = {own_picture(board, i, same) for i in group.get("items") or []} - {None}
     images = sorted(here, key=lambda i: by_id[i].name)
     if len(images) < 2:
         return
@@ -543,21 +573,34 @@ def token_finding(board, family, trigger, wanted):
 def with_counterexamples(board, settled):
     """For every other signal: pictures that have it too and still train well by the loss watch."""
     well = {i for i, r in settled.items() if r["verdict"] in TRAINS_WELL}
-    having = defaultdict(list)
+    well_having = defaultdict(list)
+    seen = defaultdict(set)
     for image, found in board.findings.items():
+        if image not in well:
+            continue
         for f in found:
-            having[f["signal"]].append(image)
+            sig = f["signal"]
+            if image not in seen[sig]:
+                seen[sig].add(image)
+                well_having[sig].append(image)
     measured = board.coverage["loss"]["state"] == "measured"
     for image, found in board.findings.items():
+        in_well = image in well
         for f in found:
             if f["area"] == "loss":
                 continue
             if not measured:
                 f["counterexamples"] = None
                 continue
-            others = [i for i in having[f["signal"]] if i in well and i != image]
-            f["counterexamples"] = dict(count=len(others), images=others[:5])
-            if image in well:
+            pool = well_having[f["signal"]]
+            if in_well and image in seen[f["signal"]]:
+                others = [i for i in pool[:6] if i != image][:5]
+                count = len(pool) - 1
+            else:
+                others = pool[:5]
+                count = len(pool)
+            f["counterexamples"] = dict(count=count, images=others)
+            if in_well:
                 f["against"] = [*f["against"], "The loss watch sees it train normally."]
 
 
@@ -655,7 +698,7 @@ class DatasetReview:
         board = Board(handle, snap, snap.ext, shared_names(snap))
         images, why = self.loss_rows(record, runs)
         rows, elsewhere = split_rows(images or [], folder)
-        drift = dataset_drift(folder, record, images)
+        drift = dataset_drift(folder, record, images, snap=snap)
         add_names(board)
         texts = add_captions(board, trigger, known["multi_caption"])
         add_review(board, run, record, trigger)
@@ -682,11 +725,17 @@ class DatasetReview:
         newest with a per-picture log, else the newest. Fizgig lists runs newest first."""
         if ref.startswith("run-"):
             origin = self.store.get("run", ref)
-            return next(
-                r
-                for r in runs
-                if r.get("id") == origin["id"] and r.get("lora") == origin["lora"]
+            found = next(
+                (
+                    r
+                    for r in runs
+                    if r.get("id") == origin["id"] and r.get("lora") == origin["lora"]
+                ),
+                None,
             )
+            if found is None:
+                raise Problem("That run is no longer in Fizgig's history.")
+            return found
         here = [
             r
             for r in runs

@@ -129,8 +129,11 @@ def convert(row, key, numbers):
         elif not isinstance(value, dict | list):
             strength[name] = value  # a number, or a word of this MCP
     counter = row.get("counterexamples")
+    id_parts = (
+        [row["signal"], key, items, others] if others else [row["signal"], key, items]
+    )
     return dict(
-        id="find-" + digest([row["signal"], key, items])[:24],
+        id="find-" + digest(id_parts)[:24],
         about=dict(
             scope="dataset" if whole else "items",
             dataset=key,

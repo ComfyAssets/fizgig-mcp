@@ -44,6 +44,9 @@ class ComfyClient:
             base_url=self.url, transport=transport, trust_env=False, timeout=60
         )
 
+    def close(self):
+        self.http.close()
+
     # -- requests
 
     def read(self, method, path, **options):

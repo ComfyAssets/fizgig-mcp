@@ -259,8 +259,9 @@ class DatasetWrites:
         except Uncertain as e:
             r.update(state="partial" if r.get("partial") else "unknown", detail=str(e))
         except Problem as e:
-            if isinstance(e, Busy) and "write" not in r:
+            if "write" not in r:
                 self.drop_backup(r)
+            if isinstance(e, Busy) and "write" not in r:
                 raise  # nothing was sent: the plan stays usable
             detail = str(e)
             if r.get("write") == "acknowledged":
@@ -277,14 +278,16 @@ class DatasetWrites:
         r["partial"] = r["state"] == "partial"  # the flag never contradicts the state
 
     def recheck(self, p, private, folder, gpu=False):
-        """Immediately before the POST: the same refusals, the same session and files."""
+        """Immediately before the POST: the same refusals, the same session and files. The
+        session comes after the status calls: one of them may log in to a restarted Fizgig."""
+        check_folder(private, folder)
+        self.writable(folder)
+        self.refuse_busy(folder, gpu=gpu, captions=meets_captions(p))
         check(
             self.client.session == private["session"],
             "Fizgig restarted after the preview. Nothing was written; preview again.",
         )
         check_folder(private, folder)
-        self.writable(folder)
-        self.refuse_busy(folder, gpu=gpu, captions=meets_captions(p))
         snap = snapshot(folder, p.get("caption_ext", ".txt"))
         check(
             snap.binding == private["snapshot"],
@@ -295,11 +298,11 @@ class DatasetWrites:
     def still_allowed(self, p, private, folder):
         """Between the POSTs of one plan: the session, the refusals and the folder itself,
         not its files (the plan's own earlier POSTs changed them)."""
+        self.refuse_busy(folder, captions=p["operation"] in CAPTION_OPERATIONS)
         check(
             self.client.session == private["session"],
             "Fizgig restarted during the plan. The rest was not sent.",
         )
-        self.refuse_busy(folder, captions=p["operation"] in CAPTION_OPERATIONS)
         check_folder(private, folder)
 
     def send(self, r, route, body):
@@ -336,20 +339,21 @@ class DatasetWrites:
         """(regular files among names, their bytes); refused when they exceed what is left of
         the FIZGIG_STORAGE_MB budget after the earlier backups, or when the backups folder is a
         link: the copies would leave the state folder through it."""
-        names = [
-            n for n in names if (folder / n).is_file() and not (folder / n).is_symlink()
-        ]
+        names = [n for n in names if not is_link(folder / n) and (folder / n).is_file()]
         root = self.store.root / "backups"
         check(
             not is_link(root),
             "The backups folder in the MCP's state folder is a link. Replace it with a plain "
             "folder first. Nothing was written.",
         )
-        used = (
-            sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
-            if root.is_dir()
-            else 0
-        )
+        used = 0
+        if root.is_dir():
+            for p in root.rglob("*"):
+                try:
+                    if p.is_file():
+                        used += p.stat().st_size
+                except OSError:
+                    pass
         need = sum((folder / n).stat().st_size for n in names)
         check(
             used + need <= self.store.limit,
@@ -384,14 +388,23 @@ class DatasetWrites:
         dest = root / r["experiment_id"]
         dest.mkdir(mode=0o700, exist_ok=True)
         shas = {}
-        for n in names:
-            (dest / n).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            shutil.copy2(folder / n, dest / n)
-            shas[n] = file_sha(dest / n)
-            check(
-                shas[n] == file_sha(folder / n),
-                "Backup copy failed. Nothing was written.",
-            )
+        try:
+            for n in names:
+                src = folder / n
+                check(
+                    not is_link(src),
+                    "A file became a link during backup. Nothing was written.",
+                )
+                (dest / n).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                shutil.copy2(src, dest / n)
+                shas[n] = file_sha(dest / n)
+                check(
+                    shas[n] is not None and shas[n] == file_sha(src),
+                    "Backup copy failed. Nothing was written.",
+                )
+        except BaseException:
+            shutil.rmtree(dest, ignore_errors=True)
+            raise
         r["backup"] = dict(
             files=len(names),
             sha256=[s[:12] for s in sorted(shas.values())][:200],

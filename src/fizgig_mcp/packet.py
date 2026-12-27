@@ -147,7 +147,7 @@ def ask(store, experiment_id, items, group=False):
     ).hexdigest()
     status = dict(
         questions=len(items),
-        open_with=f"uv run --locked fizgig-feedback --experiment {experiment_id}"
+        open_with=f"fizgig-feedback --experiment {experiment_id}"
         + (" --group" if group else ""),
     )
     try:

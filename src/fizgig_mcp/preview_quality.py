@@ -109,7 +109,7 @@ def preview_quality(record):
     enabled = values.get("SAMPLE_ENABLED")
     enabled = None if enabled is None else not ticked_off(enabled)
     turbo, strength = turbo_strength(family, values) if values else (None, None)
-    if family in CHECKPOINT_DEFAULT and turbo is False:
+    if values and family in CHECKPOINT_DEFAULT and turbo is not True:
         tick = values.get("SAMPLE_CHECKPOINT", CHECKPOINT_DEFAULT[family])
         if not ticked_off(tick):
             turbo = True  # previews render on the distilled checkpoint even without the LoRA

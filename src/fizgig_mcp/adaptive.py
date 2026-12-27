@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .client import Problem, Uncertain, digest
+from .evidence import audit_sweep
 from .history import filters
 from .jobs import check
 from .store import StorageError
@@ -229,6 +230,7 @@ def confirmation_matches(w, record):
         decision = load_decision(
             w.store, config["parent"], record["development_decision"]
         )
+        audited, damaged, _ = audit_sweep(w.store, parent, config["parent"])
         return (
             decision.get("action") == "preview"
             and digest(parent) == config["parent_digest"] == decision["evidence_digest"]
@@ -239,7 +241,7 @@ def confirmation_matches(w, record):
             and decision["min_gain"] == config["min_gain"]
             and same_controls(parent["plan"], plan)
             and model(parent) == model(record)
-            and w.score_experiment(config["parent"])["ranking_available"]
+            and w.ranking_available(audited, damaged)
             and plan["variants"] == {"A": config["overrides"]}
             and plan["seeds"] == SEEDS
             and digest(plan["cases"]) == config["cases_digest"]

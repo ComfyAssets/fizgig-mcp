@@ -44,7 +44,11 @@ def crop_files(folder, ext=""):
     if root is None:
         return []
     found = []
-    for p in root.rglob("*"):
+    for scanned, p in enumerate(root.rglob("*"), 1):
+        check(
+            scanned <= LIMIT_ENTRIES,
+            "fizgig_detail_crops holds too many files to back up.",
+        )
         check(
             not is_link(p),
             "A file or folder under fizgig_detail_crops is a link. Fizgig would write "
@@ -52,10 +56,6 @@ def crop_files(folder, ext=""):
         )
         if p.name.casefold().endswith(ext.casefold()) and p.is_file():
             found.append(str(p.relative_to(folder)))
-            check(
-                len(found) <= LIMIT_ENTRIES,
-                "fizgig_detail_crops holds too many files to back up.",
-            )
     return sorted(found)
 
 
@@ -109,9 +109,9 @@ def crop_changes(folder, ext, before, planned):
         source = next(
             (str(Path(d) / name) for d in dirs if (folder / d / name).is_file()), None
         )
-        if dirs and parent == dirs[0] and name in planned:
+        if dirs and parent == dirs[0] and name in planned and sha is not None:
             counts["planned"] += 1
-        elif sha and source not in (None, rel) and file_sha(folder / source) == sha:
+        elif sha and source not in (None, rel) and now.get(source) == sha:
             counts["mirrored"] += 1
         else:
             counts["other"] += 1

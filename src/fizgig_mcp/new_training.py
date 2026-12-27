@@ -184,6 +184,20 @@ class NewTraining:
         if more := {**more, **dop_word(schema, values, changes, word)}:
             # The page's own rules once more, as for any other linked setting.
             values, forced, state = self.settle(schema, saved, {**values, **more})
+            overridden = [
+                k
+                for k in groups[0]
+                if k in forced
+                and not settings_form.equal(
+                    schema.fields.get(k), groups[0][k], values[k]
+                )
+            ]
+            check(
+                not overridden,
+                "Fizgig would immediately change back "
+                + ", ".join(sorted(overridden))
+                + ". Remove those changes.",
+            )
             groups = (groups[0], {**groups[1], **more}, {**groups[2], **forced})
         one_subject(values)
         launch, problems, warnings = self.try_launch(saved, schema, values, word)
@@ -322,6 +336,11 @@ class NewTraining:
             folded(os.path.normcase(os.path.realpath(p)))
             for row in rows
             if os.path.isabs(p := str(row.get("output_dir") or ""))
+        } | {
+            folded(os.path.normcase(os.path.realpath(p)))
+            for row in queued
+            if isinstance(row.get("values"), dict)
+            and os.path.isabs(p := str(row["values"].get(OUTPUT) or ""))
         }
         check(
             folded(os.path.normcase(output)) not in used,

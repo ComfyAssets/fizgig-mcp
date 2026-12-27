@@ -187,6 +187,18 @@ def test_variants_are_not_offered_for_contradicted_blocks(lab):
     assert result["variants"] == [] and result["checks"][0]["label"] == "contradicted"
 
 
+def test_single_blocks_do_not_bring_back_a_contradicted_group(lab):
+    f, w, (ck, _) = lab
+    # Each block looks fine alone, but leaving out both costs half of the likeness.
+    costly = dict(ADVISED, left_out={"trigger": 0.5, "class": 0.3})
+    singles = [("b0", 0.02, 0.6), ("b1", 0.02, 0.6)]
+    f.profile_report([costly], {"trigger": 0.2, "class": 0.8}, singles)
+    result = w.recommend_adjustments(ck)
+    labels = [c["label"] for c in result["checks"] if c["blocks"] == ["b0", "b1"]]
+    assert "contradicted" in labels and len(labels) == 2
+    assert result["variants"] == []
+
+
 def test_advisor_mode_carries_the_same_checks(lab):
     f, w, (ck, _) = lab
     f.profile_report([ADVISED, CARRIER], GAIN, SINGLES)

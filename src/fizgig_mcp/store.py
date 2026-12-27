@@ -5,6 +5,7 @@ import re
 import sqlite3
 import threading
 import time
+import uuid
 from contextlib import closing
 from pathlib import Path
 
@@ -74,6 +75,34 @@ class SnapshotReader:
         if not optional:
             raise Problem("Unknown handle. Refresh the listing.")
 
+    def get_many(self, kind, keys):
+        """Read many handles of one kind in a single read-only SQLite connection."""
+        prefix = kind + "-"
+        wanted = list(dict.fromkeys(keys))
+        for key in wanted:
+            if not isinstance(key, str) or not key.startswith(prefix):
+                raise Problem("Wrong handle type.")
+        if not wanted:
+            return {}
+        uri = self.database.absolute().as_uri() + "?mode=ro"
+        found = {}
+        try:
+            with closing(sqlite3.connect(uri, uri=True)) as db:
+                for i in range(0, len(wanted), LOOKUP_CHUNK):
+                    chunk = wanted[i : i + LOOKUP_CHUNK]
+                    marks = ",".join("?" * len(chunk))
+                    for k, body in db.execute(
+                        f"SELECT id, body FROM records WHERE id IN ({marks})", chunk
+                    ):
+                        found[k] = json.loads(body)
+        except sqlite3.Error:
+            raise StorageError(
+                "Experiment storage unavailable. Check FIZGIG_STATE and the instance."
+            ) from None
+        if len(found) != len(wanted):
+            raise Problem("Unknown handle. Refresh the listing.")
+        return found
+
     def raw(self, key):
         """The one-tuple (body,) of a row as stored, readable or not (even SQL NULL
         or a BLOB), or None when the row is absent."""
@@ -126,10 +155,12 @@ class SnapshotReader:
         return rows, more, links
 
     def read_image(self, name):
-        try:
-            data = (self.root / (name + ".png")).read_bytes()
-        except OSError:
-            data = None
+        data = None
+        if isinstance(name, str) and IMAGE_NAME.fullmatch(name):
+            try:
+                data = (self.root / (name + ".png")).read_bytes()
+            except OSError:
+                data = None
         if data is None or hashlib.sha256(data).hexdigest() != name:
             self.forget(name)
             raise Problem(
@@ -149,6 +180,8 @@ class SnapshotReader:
     def unchanged(self, name):
         """Hash a snapshot again only when its file changed since it last verified.
         Only the read-only dashboard relies on this; Store always hashes."""
+        if not isinstance(name, str) or not IMAGE_NAME.fullmatch(name):
+            return False
         p = self.root / (name + ".png")
         try:
             before = identity(p.stat())
@@ -182,6 +215,8 @@ class SnapshotReader:
         """The identity of the file hashed if it matches name, else None. One open
         descriptor supplies both the bytes and the identity, taken before reading so
         an overwrite in place during the read changes the path's identity."""
+        if not isinstance(name, str) or not IMAGE_NAME.fullmatch(name):
+            return None
         try:
             with open(p, "rb") as f:
                 st = os.fstat(f.fileno())
@@ -210,6 +245,7 @@ dated_rows = f"""SELECT 0 AS tier, c.seq AS key, r.id AS id,
     WHERE {EXPERIMENT_IDS.format("+c.id")}"""
 LOOKUP_CHUNK = 500
 LINKED = re.compile(r"(ckpt|pair)-[a-f0-9]{24,32}")
+IMAGE_NAME = re.compile(r"[a-f0-9]{64}")
 
 
 def legacy_rows(dated):
@@ -376,7 +412,15 @@ class Store(SnapshotReader):
         return key
 
     def space(self, needed):
-        if sum(p.stat().st_size for p in self.root.glob("*.png")) + needed > self.limit:
+        used = 0
+        with os.scandir(self.root) as entries:
+            for entry in entries:
+                if entry.name.endswith(".png"):
+                    try:
+                        used += entry.stat().st_size
+                    except FileNotFoundError:
+                        pass
+        if used + needed > self.limit:
             raise Problem("Image storage budget exceeded. Check FIZGIG_STORAGE_MB.")
 
     def image(self, data):
@@ -388,7 +432,11 @@ class Store(SnapshotReader):
             return name
         if not p.exists():
             self.space(len(data))
-        temp = p.with_suffix(".tmp")
-        temp.write_bytes(data)
-        temp.replace(p)
+        temp = self.root / f".{name}.{uuid.uuid4().hex}.tmp"
+        try:
+            temp.write_bytes(data)
+            temp.replace(p)
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
         return name

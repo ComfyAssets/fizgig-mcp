@@ -39,15 +39,17 @@ RESOLUTION = re.compile(r"\(?(\d{2,5})(?:x|, ?)(\d{2,5})\)?")
 # -- training
 
 
-def flatten(value, prefix=""):
+def flatten(value, prefix="", depth=0):
     """{dotted name: leaf} of nested settings, without results and recipe fields."""
+    if depth > 20:
+        return {}
     found = {}
     for key, item in value.items():
         name = f"{prefix}{key}"
         if key in RESULTS or name in IN_RECIPE:
             continue
         if isinstance(item, dict):
-            found |= flatten(item, f"{name}.")
+            found |= flatten(item, f"{name}.", depth + 1)
         else:
             found[name] = item
     return found
@@ -112,7 +114,7 @@ def other_settings(meta):
     if not has_record(meta):
         return named
     needed = always_recorded(cfg)
-    return named | {k: None if v is None else named[k] for k, v in needed.items()}
+    return named | {k: None if v is None else named.get(k) for k, v in needed.items()}
 
 
 def other_fields(current, reference):
@@ -148,38 +150,47 @@ def filled(a, b):
 # -- the dataset
 
 
-def read_dataset(folder, values, meta):
+def read_dataset(folder, values, meta, *, cached=None):
     """Today's pictures by content, and every reason why they may not be what this LoRA trained
     on. Identical pictures count once, so copies says how many more files there are."""
     missing = dict(pictures=None, reasons=["the training folder is not available"])
     if folder is None or not safe_folder(folder):
         return missing
     ext = preprocessing(values)["extension"]
-    try:
-        snap = snapshot(folder, ".txt" if ext in ("unknown", "other") else ext)
-    except Problem:
-        return missing
-    pictures, unreadable, readable = {}, 0, 0
-    for p in snap.pictures:
-        found = [
-            None if name is None else file_sha(folder / name)
-            for name in (p.name, p.caption, p.mask)
-        ]
-        lost = any(
-            name is not None and value is None
-            for name, value in zip((p.name, p.caption, p.mask), found, strict=True)
-        )
-        unreadable += lost
-        if found[0]:
-            readable += 1
-            pictures[found[0]] = (found[1], found[2])
-    copies = readable - len(pictures)
-    reasons = ["some files cannot be read"] if unreadable else []
+    actual_ext = ".txt" if ext in ("unknown", "other") else ext
+    cache_key = (str(folder), actual_ext)
+    scanned = cached.get(cache_key) if cached is not None else None
+    if scanned is None:
+        try:
+            snap = snapshot(folder, actual_ext)
+        except Problem:
+            return missing
+        pictures, unreadable, readable = {}, 0, 0
+        for p in snap.pictures:
+            found = [
+                None if name is None else file_sha(folder / name)
+                for name in (p.name, p.caption, p.mask)
+            ]
+            lost = any(
+                name is not None and value is None
+                for name, value in zip((p.name, p.caption, p.mask), found, strict=True)
+            )
+            unreadable += lost
+            if found[0]:
+                readable += 1
+                pictures[found[0]] = (found[1], found[2])
+        copies = readable - len(pictures)
+        base_reasons = ["some files cannot be read"] if unreadable else []
+        fingerprint = digest(sorted([k, *v] for k, v in pictures.items()))[:16]
+        scanned = (snap, pictures, fingerprint, copies, base_reasons)
+        if cached is not None:
+            cached[cache_key] = scanned
+    snap, pictures, fingerprint, copies, base_reasons = scanned
     return dict(
         pictures=pictures,
-        fingerprint=digest(sorted([k, *v] for k, v in pictures.items()))[:16],
+        fingerprint=fingerprint,
         copies=copies,
-        reasons=reasons + dataset_doubts(snap, copies, values, meta, ext),
+        reasons=base_reasons + dataset_doubts(snap, copies, values, meta, ext),
     )
 
 

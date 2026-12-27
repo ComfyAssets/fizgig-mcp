@@ -3,6 +3,7 @@
 import pytest
 from dataset_fake import finish, make_lab, writes
 
+from fizgig_mcp import dataset_writes
 from fizgig_mcp.client import Problem
 
 CROPS = "fizgig_detail_crops"
@@ -226,6 +227,28 @@ def test_detail_crops_over_the_budget_is_refused_at_the_preview(ds):
     with pytest.raises(Problem, match="budget"):
         w.plan_image_prep("current", "Detail Crops (Style)")
     assert not writes(f)
+
+
+@pytest.mark.parametrize("change", ["link", "caption"])
+def test_crops_changed_during_the_backup_are_refused(ds, monkeypatch, change):
+    f, w = ds
+    root = crop_tree(f)
+    plan = w.plan_image_prep("current", "Detail Crops (Style)")
+    copy = dataset_writes.shutil.copy2
+
+    def slow_copy(src, dst):
+        copy(src, dst)
+        if "1mp" not in str(src):
+            return
+        if change == "caption":  # its own copy is done by now
+            (root / "0.5mp" / "a.txt").write_text("edited meanwhile", encoding="utf-8")
+        elif not (root / "1mp" / "new.png").is_symlink():
+            (root / "1mp" / "new.png").symlink_to(f.folder / "a.png")
+
+    monkeypatch.setattr(dataset_writes.shutil, "copy2", slow_copy)
+    r = finish(w, plan["plan_id"])
+    assert r["state"] == "failed" and not writes(f), r
+    assert ("link" if change == "link" else "changed during the backup") in r["detail"]
 
 
 # -- N2: share_captions overwrites during Detail Crops

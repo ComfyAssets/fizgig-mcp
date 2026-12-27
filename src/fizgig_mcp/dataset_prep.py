@@ -374,6 +374,14 @@ class DatasetPrep:
         # Hashing and backup took time: recheck right before the POST.
         self.recheck(p, private, folder)
         refuse_prep_links(folder)
+        if (
+            detail
+        ):  # the snapshot leaves the crops folder out; crop_files refuses its links
+            check(
+                crop_files(folder) == crops
+                and all(file_sha(folder / n) == sha for n, sha in shas.items()),
+                "The detail crops changed during the backup. Nothing was written.",
+            )
         self.send(
             r,
             "prep/run",
